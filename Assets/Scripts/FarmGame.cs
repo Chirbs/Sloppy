@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace OrchardShift
 {
@@ -78,6 +80,7 @@ namespace OrchardShift
             LoadSave();
             var world = new WheatWorldBuilder(this, save.fieldLevel);
             world.Build();
+            CreateAtmosphere();
             wheat = world.Wheat;
             if (wheat != null) wheat.Configure(wheat.Bands, StarterFieldSize * (1L + save.fieldLevel), save.wheatRemaining);
             CreatePlayer();
@@ -97,6 +100,29 @@ namespace OrchardShift
                 }
             }
             if (Input.GetKeyDown(KeyCode.F5)) SaveGame();
+        }
+
+        private void CreateAtmosphere()
+        {
+            var volumeObject = new GameObject("Warm daylight color grade");
+            var volume = volumeObject.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1f;
+            volume.profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var tone = volume.profile.Add<Tonemapping>();
+            tone.mode.Override(TonemappingMode.ACES);
+            var color = volume.profile.Add<ColorAdjustments>();
+            color.postExposure.Override(.05f);
+            color.contrast.Override(7f);
+            color.saturation.Override(5f);
+            var bloom = volume.profile.Add<Bloom>();
+            bloom.threshold.Override(1.05f);
+            bloom.intensity.Override(.12f);
+            bloom.scatter.Override(.35f);
+            var vignette = volume.profile.Add<Vignette>();
+            vignette.intensity.Override(.08f);
+            vignette.smoothness.Override(.5f);
+            QualitySettings.antiAliasing = 4;
         }
 
         private void CreatePlayer()
@@ -119,6 +145,7 @@ namespace OrchardShift
             camera.farClipPlane = 220f;
             camera.allowHDR = true;
             camera.allowMSAA = true;
+            cameraObject.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
             player = go.AddComponent<FirstPersonController>();
             player.Initialize(this, camera);
             cameraObject.AddComponent<AudioListener>();
@@ -149,7 +176,14 @@ namespace OrchardShift
             Label(objective.transform, "Process objective", "Срезать → отвезти → обмолотить → очистить → продать", 14, new Vector2(12, -47), new Vector2(396, 48), Color.white, FontStyle.Normal, TextAnchor.MiddleRight);
             var promptPanel = Panel(canvas.transform, "Action prompt", new Vector2(0, -42), new Vector2(800, 58), new Color(.06f, .075f, .055f, .82f), TextAnchor.MiddleCenter);
             promptText = Label(promptPanel.transform, "Action text", currentMessage, 16, new Vector2(16, -5), new Vector2(768, 48), Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
-            Button(canvas.transform, "Workshop button", "ХОЗЯЙСТВО И ТЕХНИКА  [U]", new Vector2(-175, 30), new Vector2(340, 50), ToggleWorkshop);
+            var reticle = new GameObject("Warm wheat reticle", typeof(RectTransform), typeof(Image));
+            reticle.transform.SetParent(canvas.transform, false);
+            var reticleRect = reticle.GetComponent<RectTransform>();
+            reticleRect.anchorMin = reticleRect.anchorMax = new Vector2(.5f, .5f);
+            reticleRect.sizeDelta = new Vector2(5f, 5f);
+            reticle.GetComponent<Image>().color = new Color(1f, .92f, .72f, .9f);
+            reticle.GetComponent<Image>().raycastTarget = false;
+            Button(canvas.transform, "Workshop button", "ХОЗЯЙСТВО И ТЕХНИКА  [U]", new Vector2(-720, -470), new Vector2(340, 50), ToggleWorkshop);
             CreateWorkshop(canvas.transform);
         }
 

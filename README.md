@@ -6,7 +6,7 @@ A native Windows-first Unity 6.7 project for a first-person wheat-farm progressi
 
 1. Walk into the starter field and press **E** while aiming at wheat. The first tool cuts one virtual head per action; the field tracks one million harvest units without creating a million GameObjects.
 2. Carry the harvest to the intake station, then take it through threshing, cleaning/sorting, and sale. Grain quantities and grade are shown as clear text totals, not a grid inventory.
-3. Spend sale proceeds on a hand tool, carrying capacity, a faster thresher, a cleaner, a tractor-mounted combine, and additional field stock.
+3. Spend sale proceeds on a hand tool, carrying capacity, a faster thresher, a cleaner, a tractor-mounted combine, and additional acreage; field footprint expands with virtual crop stock.
 4. Once bought, the combine can be entered with **E**, driven with **WASD**, steered with the mouse, and used to harvest while crossing the field. Press **E** or **Esc** to exit.
 5. Save with **F5**. Upgrade menu: **U**.
 
