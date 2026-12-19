@@ -1,6 +1,7 @@
 extends Node3D
 
 # Independent scene builder keeps the main game logic small and the rendering setup reusable.
+const CATEGORY_COLOR = [Color("#b84739"), Color("#e2b743"), Color("#e47738"), Color("#608956")]
 var camera: Camera3D
 var ambience: WorldEnvironment
 var sun_light: DirectionalLight3D
@@ -109,9 +110,6 @@ func _build_world() -> void:
 	_make_box(
 		"sign", Vector3(0, 5.25, -11.33), Vector3(5.7, 1.25, .12), _mat("#35443a", .85), false
 	)
-	fruit_root = Node3D.new()
-	fruit_root.name = "Produce"
-	add_child(fruit_root)
 
 
 func _mat(hex: String, roughness := 0.78) -> StandardMaterial3D:
