@@ -20,7 +20,7 @@ if "6000.7.1f1" not in version:
 
 required_files = [
     "Assets/Scripts/OrchardBootstrap.cs",
-    "Assets/Scripts/OrchardWorldBuilder.cs",
+    "Assets/Scripts/WheatWorldBuilder.cs",
     "Assets/Scripts/FarmGame.cs",
     "Assets/Scripts/FirstPersonController.cs",
     "Assets/Scripts/FarmVehicle.cs",
