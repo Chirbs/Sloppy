@@ -24,6 +24,7 @@ func _run() -> void:
 	game._field_action()
 	assert(game.basket_count == 0, "E at the barn must unload the basket")
 	game._spawn_batch()
+	await process_frame
 	var perf_key := InputEventKey.new()
 	perf_key.keycode = KEY_F3
 	perf_key.pressed = true
