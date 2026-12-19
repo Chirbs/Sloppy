@@ -16,16 +16,21 @@ public static class UnityProjectSetup
 
     static UnityProjectSetup() => EditorApplication.delayCall += EnsureProjectReady;
 
-    [MenuItem("Orchard Shift/Regenerate startup scene")]
+    [MenuItem("Golden Field/Regenerate startup scene")]
     private static void RegenerateScene() => EnsureScene(true);
 
     private static void EnsureProjectReady()
     {
-        if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+        {
+            EditorApplication.delayCall += EnsureProjectReady;
+            return;
+        }
         try
         {
             EnsureUniversalPipeline();
             EnsureScene(false);
+            PlayerSettings.productName = "Golden Field";
             PlayerSettings.defaultScreenWidth = 1920;
             PlayerSettings.defaultScreenHeight = 1080;
             PlayerSettings.defaultIsNativeResolution = true;
@@ -33,7 +38,7 @@ public static class UnityProjectSetup
         }
         catch (Exception error)
         {
-            Debug.LogError("Orchard Shift editor setup failed: " + error);
+            Debug.LogError("Golden Field editor setup failed: " + error);
         }
     }
 
@@ -78,7 +83,7 @@ public static class UnityProjectSetup
         }
         if (!AssetDatabase.IsValidFolder("Assets/Scenes")) AssetDatabase.CreateFolder("Assets", "Scenes");
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        var root = new GameObject("Orchard Shift — immersive first-person farm");
+        var root = new GameObject("Golden Field — first-person wheat farm");
         root.AddComponent<OrchardBootstrap>();
         EditorSceneManager.SaveScene(scene, ScenePath);
         SetBuildScene();

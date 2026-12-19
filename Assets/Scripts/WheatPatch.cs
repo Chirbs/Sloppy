@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace OrchardShift
@@ -5,31 +6,63 @@ namespace OrchardShift
     [RequireComponent(typeof(BoxCollider))]
     public sealed class WheatPatch : MonoBehaviour
     {
-        private MeshRenderer[] fieldRenderers;
-        private bool harvested;
-        public bool Harvested => harvested;
+        private GameObject[] bands = Array.Empty<GameObject>();
+        private long totalUnits = 1000000;
+        private long remainingUnits = 1000000;
+        public bool Harvested => remainingUnits <= 0;
+        public long Remaining => remainingUnits;
+        public long Total => totalUnits;
+        public GameObject[] Bands => bands;
 
-        public void Configure(MeshRenderer[] renderers, bool alreadyHarvested)
+        public void Configure(GameObject[] fieldBands, long total, long remaining)
         {
-            fieldRenderers = renderers;
-            GetComponent<BoxCollider>().isTrigger = true;
-            SetVisible(!alreadyHarvested);
+            bands = fieldBands ?? Array.Empty<GameObject>();
+            totalUnits = Math.Max(1, total);
+            remainingUnits = Math.Max(0L, Math.Min(totalUnits, remaining));
+            UpdateFootprint();
+            var collider = GetComponent<BoxCollider>();
+            collider.isTrigger = true;
+            RefreshBands();
         }
 
-        public bool Harvest()
+        public long Harvest(long requested)
         {
-            if (harvested) return false;
-            harvested = true;
-            SetVisible(false);
-            return true;
+            if (requested <= 0 || remainingUnits <= 0) return 0;
+            long harvested = Math.Min(requested, remainingUnits);
+            remainingUnits -= harvested;
+            RefreshBands();
+            return harvested;
+        }
+
+        public bool Harvest() => Harvest(1) > 0;
+
+        public void AddUnits(long amount)
+        {
+            if (amount <= 0) return;
+            totalUnits += amount;
+            remainingUnits += amount;
+            UpdateFootprint();
+            RefreshBands();
         }
 
         public void SetVisible(bool value)
         {
-            harvested = !value;
-            if (fieldRenderers == null) return;
-            foreach (var renderer in fieldRenderers)
-                if (renderer != null) renderer.enabled = value;
+            remainingUnits = value ? totalUnits : 0;
+            RefreshBands();
+        }
+
+        private void UpdateFootprint()
+        {
+            float areaScale = Mathf.Sqrt(totalUnits / 1000000f);
+            transform.localScale = new Vector3(areaScale, 1f, areaScale);
+        }
+
+        private void RefreshBands()
+        {
+            if (bands == null || bands.Length == 0) return;
+            int visibleBands = Mathf.CeilToInt((float)remainingUnits / totalUnits * bands.Length);
+            for (int i = 0; i < bands.Length; i++)
+                if (bands[i] != null && bands[i].activeSelf != (i < visibleBands)) bands[i].SetActive(i < visibleBands);
         }
     }
 }
