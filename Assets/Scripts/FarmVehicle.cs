@@ -22,8 +22,8 @@ namespace OrchardShift
         {
             body = GetComponent<Rigidbody>();
             body.mass = 1800f;
-            body.drag = 1.5f;
-            body.angularDrag = 5f;
+            body.linearDamping = 1.5f;
+            body.angularDamping = 5f;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
             var seatObject = new GameObject("Driver seat");
