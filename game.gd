@@ -34,8 +34,8 @@ const FRUIT_TINT = [
 ]
 const ROWS = 4
 const COLS = 6
-const CAMPAIGN_ORDERS = 120
-const ORDERS_PER_REGION = 20
+const CAMPAIGN_ORDERS = 180
+const ORDERS_PER_REGION = 30
 const REGION_NAMES = [
 	"Старый яблоневый сад",
 	"Стеклянная теплица",
@@ -71,6 +71,15 @@ var fruit_scale := 1.0
 var upgrade_panel: PanelContainer
 var upgrade_buttons: Array[Button] = []
 var skin_textures: Array[Texture2D] = []
+var fruit_materials: Array[StandardMaterial3D] = []
+var fruit_body_mesh: SphereMesh
+var stem_mesh: CylinderMesh
+var leaf_mesh: SphereMesh
+var grape_mesh: SphereMesh
+var seed_mesh: SphereMesh
+var stem_material: StandardMaterial3D
+var leaf_material: StandardMaterial3D
+var seed_material: StandardMaterial3D
 var sun_light: DirectionalLight3D
 var score_label: Label
 var order_label: Label
@@ -85,6 +94,7 @@ var ambience: WorldEnvironment
 
 func _ready() -> void:
 	rng.randomize()
+	_init_asset_cache()
 	_load()
 	_build_world()
 	_build_ui()
@@ -114,187 +124,51 @@ func _process(delta: float) -> void:
 		node.rotation.z = sin(ambience_clock * .7 + i) * .018
 
 
-func _build_world() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sky_mat := PanoramaSkyMaterial.new()
-	sky_mat.panorama = load("res://assets/orchard_dawn.jpg")
-	sky_mat.energy_multiplier = .82
-	sky.sky_material = sky_mat
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#b9b29e")
-	env.ambient_light_energy = 0.65
-	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.1
-	env.ssil_enabled = false
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.08
-	env.tonemap_white = 5.0
-	env.ssr_enabled = false
-	env.glow_enabled = false
-	ambience = WorldEnvironment.new()
-	ambience.environment = env
-	add_child(ambience)
-	sun_light = DirectionalLight3D.new()
-	var sun := sun_light
-	sun.rotation_degrees = Vector3(-48, -28, 0)
-	sun.light_color = Color("#ffe2b5")
-	sun.light_energy = 1.25
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 35
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	add_child(sun)
-	camera = Camera3D.new()
-	camera.position = Vector3(0, 12, 19)
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 20.0
-	add_child(camera)
-	camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
-	camera.current = true
-	_make_box("ground", Vector3(0, -0.28, 0), Vector3(200, 0.5, 200), _mat("#6c715e", 0.95), true)
-	# Sunlit orchard backdrop: rows of distant trees, hills and a timber packing shed.
-	for i in range(9):
-		var x := -23.0 + i * 5.8
-		_make_box(
-			"orchard trunk", Vector3(x, 1, -17), Vector3(.42, 3.8, .45), _mat("#62503b"), false
-		)
-		for j in range(3):
-			_make_sphere(
-				"orchard canopy",
-				Vector3(x + (j - 1) * .72, 3.1 + (j % 2) * .75, -17),
-				Vector3(1.55, 1.45, 1.35),
-				_mat(["#57724d", "#657b51", "#738258"][j], .92),
-				false
-			)
-	_make_box("packing shed", Vector3(0, 3.5, -12), Vector3(28, 7, 1), _mat("#806b4d"), false)
-	for i in range(13):
-		_make_box(
-			"shed board",
-			Vector3(-12.5 + i * 2.08, 3.5, -11.42),
-			Vector3(.09, 6.75, .04),
-			_mat("#a4875b"),
-			false
-		)
-	_make_box("shed roof", Vector3(0, 7.2, -12), Vector3(30, .35, 2.8), _mat("#4f594e"), false)
-	# Wide, beautifully lit timber sorting table.
-	_make_box("table top", Vector3(0, 1.03, 0), Vector3(14.9, .32, 7.7), _mat("#98734b", .72), true)
-	for x in [-6.7, 6.7]:
-		for z in [-3.1, 3.1]:
-			_make_box(
-				"table leg", Vector3(x, .48, z), Vector3(.32, 1.0, .32), _mat("#634930"), true
-			)
-	for i in range(17):
-		_make_box(
-			"table grain",
-			Vector3(-6.8 + i * .85, 1.205, 0),
-			Vector3(.018, .008, 7.48),
-			_mat("#c09a69", .87),
-			false
-		)
-	# Crates under the sorting surface and four painted baskets for the destination bins.
-	for x in [-5.6, 0, 5.6]:
-		_make_crate(Vector3(x, .15, 4.0), _mat("#876340", .9), 1.65)
-	for i in range(4):
-		var side_x := -6.72 if i % 2 == 0 else 6.72
-		var side_z := -2.45 if i < 2 else 2.45
-		var bin_mat := _mat(CATEGORY_COLOR[i].darkened(.38).to_html(), .82)
-		_make_crate(Vector3(side_x, 1.43, side_z), bin_mat, 1.12)
-		_make_box(
-			"painted bin badge",
-			Vector3(side_x, 2.07, side_z),
-			Vector3(.72, .12, .1),
-			_mat(CATEGORY_COLOR[i].to_html()),
-			false
-		)
-	# A hand-painted sign at the back wall.
-	_make_box(
-		"sign", Vector3(0, 5.25, -11.33), Vector3(5.7, 1.25, .12), _mat("#35443a", .85), false
-	)
-	fruit_root = Node3D.new()
-	fruit_root.name = "Produce"
-	add_child(fruit_root)
+func _init_asset_cache() -> void:
+	fruit_body_mesh = SphereMesh.new()
+	fruit_body_mesh.radius = .48
+	fruit_body_mesh.height = .95
+	fruit_body_mesh.radial_segments = 24
+	fruit_body_mesh.rings = 16
+	stem_mesh = CylinderMesh.new()
+	stem_mesh.top_radius = .035
+	stem_mesh.bottom_radius = .055
+	stem_mesh.height = .18
+	leaf_mesh = SphereMesh.new()
+	leaf_mesh.radius = .5
+	leaf_mesh.height = .1
+	leaf_mesh.radial_segments = 12
+	leaf_mesh.rings = 6
+	grape_mesh = SphereMesh.new()
+	grape_mesh.radius = .25
+	grape_mesh.height = .5
+	grape_mesh.radial_segments = 18
+	grape_mesh.rings = 12
+	seed_mesh = SphereMesh.new()
+	seed_mesh.radius = .035
+	seed_mesh.height = .07
+	seed_mesh.radial_segments = 8
+	seed_mesh.rings = 5
+	stem_material = _mat("#665039", .7)
+	leaf_material = _mat("#67824a", .65)
+	seed_material = _mat("#f2d889", .62)
 
 
 func _mat(hex: String, roughness := 0.78) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(hex)
-	m.roughness = roughness
-	m.metallic = 0.0
-	return m
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(hex)
+	material.roughness = roughness
+	material.metallic = 0.0
+	return material
 
 
-func _make_box(
-	label: String, pos: Vector3, size: Vector3, material: Material, collision := false
-) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.name = label
-	node.mesh = mesh
-	node.material_override = material
-	node.position = pos
-	add_child(node)
-	if collision:
-		var body := StaticBody3D.new()
-		body.position = pos
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = size
-		shape.shape = box
-		body.add_child(shape)
-		add_child(body)
-	return node
-
-
-func _make_sphere(
-	label: String, pos: Vector3, size: Vector3, material: Material, collision := false
-) -> MeshInstance3D:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
-	mesh.radial_segments = 16
-	mesh.rings = 10
-	var node := MeshInstance3D.new()
-	node.name = label
-	node.mesh = mesh
-	node.material_override = material
-	node.position = pos
-	node.scale = size
-	add_child(node)
-	if collision:
-		var body := StaticBody3D.new()
-		body.position = pos
-		body.scale = size
-		var shape := CollisionShape3D.new()
-		var sphere := SphereShape3D.new()
-		sphere.radius = .5
-		shape.shape = sphere
-		body.add_child(shape)
-		add_child(body)
-	return node
-
-
-func _make_crate(pos: Vector3, material: Material, width: float) -> void:
-	_make_box("wood crate bottom", pos, Vector3(width, .13, width), material, true)
-	for side in [-1, 1]:
-		for i in range(4):
-			_make_box(
-				"crate slat",
-				pos + Vector3(0, .18 + i * .19, side * width * .48),
-				Vector3(width, .12, .10),
-				material,
-				false
-			)
-			_make_box(
-				"crate slat",
-				pos + Vector3(side * width * .48, .18 + i * .19, 0),
-				Vector3(.10, .12, width),
-				material,
-				false
-			)
+func _build_world() -> void:
+	var world_script = load("res://world.gd")
+	var world = world_script.new()
+	add_child(world)
+	camera = world.camera
+	ambience = world.ambience
+	sun_light = world.sun_light
 
 
 func _build_ui() -> void:
@@ -387,7 +261,7 @@ func _build_ui() -> void:
 	finish_title.add_theme_color_override("font_color", Color("#f0d7a8"))
 	finish_box.add_child(finish_title)
 	var finish_copy := Label.new()
-	finish_copy.text = "120 поставок. Шесть регионов. Один невероятный урожай."
+	finish_copy.text = "180 поставок. Шесть регионов. Один невероятный урожай."
 	finish_copy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	finish_copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	finish_copy.add_theme_font_size_override("font_size", 15)
@@ -530,27 +404,10 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
 	root.set_meta("fruit_id", fruit_slots.size())
-	var colour: Color = FRUIT_TINT[kind]
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color.WHITE
-	mat.albedo_texture = _fruit_skin_texture(kind, colour)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	mat.roughness = .28 if kind in [0, 4, 8, 9, 11] else .42
-	mat.metallic = 0.0
-	mat.subsurface_scattering_enabled = true
-	mat.subsurface_scattering_strength = .12
-	var shape := SphereMesh.new()
-	shape.radius = .48
-	shape.height = .95
-	shape.radial_segments = 24
-	shape.rings = 16
+	var mat := _fruit_material(kind)
+	var shape := fruit_body_mesh
 	if kind == 9:
 		# Individual berries form a recognisable grape bunch instead of a single ball.
-		var grape_mesh := SphereMesh.new()
-		grape_mesh.radius = .25
-		grape_mesh.height = .5
-		grape_mesh.radial_segments = 18
-		grape_mesh.rings = 12
 		for offset in [
 			Vector3(0, .25, 0),
 			Vector3(-.21, .08, 0),
@@ -572,12 +429,6 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 		body.scale = _fruit_shape_scale(kind)
 		root.add_child(body)
 		if kind == 10:
-			var seed_mesh := SphereMesh.new()
-			seed_mesh.radius = .035
-			seed_mesh.height = .07
-			seed_mesh.radial_segments = 8
-			seed_mesh.rings = 5
-			var seed_material := _mat("#f2d889", .62)
 			for offset in [
 				Vector3(-.16, .19, .30),
 				Vector3(.10, .23, .31),
@@ -592,24 +443,14 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 				seed.material_override = seed_material
 				seed.position = offset
 				root.add_child(seed)
-	var stemmat := _mat("#665039", .7)
-	var stemmesh := CylinderMesh.new()
-	stemmesh.top_radius = .035
-	stemmesh.bottom_radius = .055
-	stemmesh.height = .18
 	var stem := MeshInstance3D.new()
-	stem.mesh = stemmesh
-	stem.material_override = stemmat
+	stem.mesh = stem_mesh
+	stem.material_override = stem_material
 	stem.position.y = .48
 	root.add_child(stem)
-	var leafmesh := SphereMesh.new()
-	leafmesh.radius = .5
-	leafmesh.height = .1
-	leafmesh.radial_segments = 12
-	leafmesh.rings = 6
 	var leaf := MeshInstance3D.new()
-	leaf.mesh = leafmesh
-	leaf.material_override = _mat("#67824a", .65)
+	leaf.mesh = leaf_mesh
+	leaf.material_override = leaf_material
 	leaf.scale = Vector3(.32, .08, .15)
 	leaf.position = Vector3(.12, .53, .04)
 	leaf.rotation.y = .55
@@ -626,16 +467,32 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	return root
 
 
+func _fruit_material(kind: int) -> StandardMaterial3D:
+	while fruit_materials.size() <= kind:
+		fruit_materials.append(null)
+	if fruit_materials[kind] != null:
+		return fruit_materials[kind]
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.albedo_texture = _fruit_skin_texture(kind, FRUIT_TINT[kind])
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.roughness = .28 if kind in [0, 4, 8, 9, 11] else .42
+	material.subsurface_scattering_enabled = true
+	material.subsurface_scattering_strength = .12
+	fruit_materials[kind] = material
+	return material
+
+
 func _fruit_skin_texture(kind: int, base: Color) -> Texture2D:
 	while skin_textures.size() <= kind:
 		skin_textures.append(null)
 	if skin_textures[kind] != null:
 		return skin_textures[kind]
-	var image := Image.create(128, 64, false, Image.FORMAT_RGBA8)
+	var image := Image.create(256, 128, false, Image.FORMAT_RGBA8)
 	var local_rng := RandomNumberGenerator.new()
 	local_rng.seed = 7900 + kind * 917
-	for y in range(64):
-		for x in range(128):
+	for y in range(128):
+		for x in range(256):
 			var grain := sin(x * .21 + sin(y * .13 + kind) * 2.2) * .045
 			grain += cos(y * .38 + x * .04) * .035
 			grain += local_rng.randf_range(-.09, .09)
@@ -643,6 +500,7 @@ func _fruit_skin_texture(kind: int, base: Color) -> Texture2D:
 				grain -= .12
 			var light := clampf(.91 + grain, .62, 1.12)
 			image.set_pixel(x, y, Color(base.r * light, base.g * light, base.b * light, 1.0))
+	image.generate_mipmaps()
 	skin_textures[kind] = ImageTexture.create_from_image(image)
 	return skin_textures[kind]
 
@@ -697,7 +555,7 @@ func _collect_fruit(index: int) -> int:
 	node.queue_free()
 	sorted_total += 1
 	# Collider IDs are compacted along with the array after every removal.
-	for i in range(fruit_slots.size()):
+	for i in range(index, fruit_slots.size()):
 		var hit_body: StaticBody3D = fruit_slots[i].node.get_node("Hit")
 		hit_body.set_meta("fruit_id", i)
 	return 1

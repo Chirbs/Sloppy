@@ -31,10 +31,10 @@ jobs:
           fi
       - name: Render a desktop frame for visual regression checks
         run: |
-          sudo apt-get update && sudo apt-get install -y xvfb scrot python3-pil
-          xvfb-run -a -s "-screen 0 1920x810x24" bash -c 'godot --path . --rendering-method gl_compatibility --resolution 1920x810 > /tmp/godot-window.log 2>&1 & pid=$!; sleep 6; scrot /tmp/orchard-frame.png; kill $pid || true'
+          sudo apt-get update && sudo apt-get install -y xvfb scrot python3-pil mesa-vulkan-drivers
+          xvfb-run -a -s "-screen 0 1920x810x24" bash -c 'godot --path . --resolution 1920x810 > /tmp/godot-window.log 2>&1 & pid=$!; sleep 8; scrot /tmp/orchard-frame.png; kill $pid || true'
           cat /tmp/godot-window.log
-          /usr/bin/python3 -c 'from PIL import Image, ImageStat; im=Image.open("/tmp/orchard-frame.png").convert("RGB"); m=ImageStat.Stat(im).mean; print("Visual smoke test RGB mean:",m,"size:",im.size); assert max(m)>20, "Rendered frame appears black"'
+          /usr/bin/python3 -c 'from PIL import Image, ImageStat; im=Image.open("/tmp/orchard-frame.png").convert("RGB"); lum=ImageStat.Stat(im.convert("L")); mean=lum.mean[0]; spread=lum.stddev[0]; print("::warning title=Rendered-frame metrics::mean %.1f, deviation %.1f, image %s" % (mean,spread,im.size)); assert mean>12 and spread>10, "Rendered frame appears black or empty"'
       - name: Upload rendered reference frame
         uses: actions/upload-artifact@v4
         with:
