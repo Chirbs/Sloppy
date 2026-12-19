@@ -25,6 +25,7 @@ required_files = [
     "Assets/Editor/UnityProjectSetup.cs",
     "Assets/Editor/BuildWindows.cs",
     "BuildWindows.bat",
+    "Tools/validate_csharp.py",
 ]
 for relative in required_files:
     path = root / relative

@@ -11,5 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install C# syntax parser
+        run: python -m pip install tree-sitter tree-sitter-c-sharp
       - name: Check Unity project structure and build entrypoint
-        run: python3 Tools/validate_unity_project.py
+        run: python Tools/validate_unity_project.py
+      - name: Parse Unity C# scripts
+        run: python Tools/validate_csharp.py
