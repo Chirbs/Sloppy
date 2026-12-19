@@ -1,26 +1,19 @@
-# Сад / Урожай — native Windows game
+# Orchard Shift — Unity 6 first-person farm
 
-Полноценный нативный 3D-проект для Godot 4.8 stable. Это не клон чужой игры: вы сортируете быстро прибывающий урожай в четыре цветовые линии, открываете новые культуры и шесть атмосферных регионов с отдельными фотореалистичными панорамами, копите серии и вкладываетесь в расширение производства. На каждом новом уровне открываются новые виды фруктов; начиная с пяти культур поставки становятся разнообразнее.
+**The primary game project is now a native Unity 6 LTS + Universal Render Pipeline (URP) Windows game.** Open the repository root in Unity Hub. The previous Godot sorting-screen prototype is being retired from the active build.
 
-## Игровой цикл и прогресс
+The new direction follows the supplied visual reference: a rich, colorful produce-packing hall connected to a walkable orchard. This is an actual first-person 3D world, not a static sorting screen. It includes WASD movement, mouse-look, harvesting, a limited basket, barn delivery, wheat, a visible combine, and a farm workshop.
 
-- Выберите фрукт прямо на 3D-столе мышью, затем отправьте его в цветовую корзину снизу экрана. Ошибки сбрасывают серию, но не уничтожают предмет.
-- Закрывайте поставки по 24 фрукта. Расширение стола добавляет ещё 8 плодов в каждую поставку, всего до 40.
-- Инвестируйте монеты в четыре ветки: перчатки повышают выплату за каждый предмет, умная лента автоматически сортирует несколько подходящих фруктов за одно действие, расширение увеличивает заказы, контракт питомника платит большой бонус за каждый плод и поставку. Улучшения сохраняются.
-- Получайте новые фрукты каждые пять смен и переходите в новый регион каждые тридцать поставок. Сюжетный сезон рассчитан на 180 поставок в шести регионах; после финального урожая можно продолжить бесконечный режим. При полностью безошибочном заказе выплачивается отдельная премия, а каждые десять идеальных заказов дают бонус мастерской.
+## Features
 
-## Запуск и сборка
+- Unity Editor **6000.0.58f2** and URP, with a generated playable startup scene.
+- A 180-delivery season and endless play; persistent local save data.
+- Six upgrade paths: basket capacity, walking speed, harvest reach, irrigation payout, combine yield, and orchard expansion.
+- Procedural PBR soil and foliage textures, a bright indoor produce hall, fruit trees, sky panorama, and custom-meshed wheat.
+- 7,000 low-poly decorative fruit pieces are rendered in GPU-instanced batches rather than as individual draw calls.
 
-GitHub Actions собирает автономный `QuietShift.exe` для Windows x64, в который встроены игровые файлы. После успешного workflow загрузите артефакт **QuietShift-Windows-x64** со страницы Actions этой ветки. Целевые платформы — Windows 10/11 x64.
+See [`Assets/README.md`](Assets/README.md) for how to open, run, and build `Build/OrchardShift.exe`.
 
-Для локальной сборки нужен Godot 4.8 stable (GDScript, без .NET):
+## Validation limits
 
-```sh
-godot --headless --editor --path . --quit
-godot --headless --path . --quit-after 8
-godot --headless --path . --export-release "Windows Desktop" build/QuietShift.exe
-```
-
-## Графика и производительность
-
-Вид от первого лица не нужен: камера специально поставлена как аккуратный игровой натюрморт, чтобы сортировка оставалась быстрой и удобной. Сцена использует Vulkan Forward+, отдельную высокодетальную 360° панораму сада, PBR-материалы, процедурно текстурированные фрукты, отдельные ягоды винограда и семена клубники, физические тени, SSAO и тональную компрессию. Меши и текстуры создаются самой игрой; внешних интернет-зависимостей и тяжёлых сторонних ассетов нет. Ограничение — 75 кадров/с под указанный монитор 75 Гц; постобработка SSR/SSIL и volumetric fog выключены, геометрия и число источников света невелики. В игре клавиша F3 включает монитор реальных FPS, времени кадра, draw calls и расхода видеопамяти. Это разумный ориентир для GTX 960 2 ГБ, но фактические FPS необходимо проверить на конкретном компьютере.
+The Unity project structure and build entry point are checked in GitHub Actions. This sandbox does not contain the Unity Editor or a Unity license, so it cannot honestly provide a Unity compile, a rendered in-engine screenshot, or an `.exe`. Open the project in the documented Unity Editor and run it before distributing a build. Visual fidelity and frame rate on the target PC still need hands-on validation; this project does not claim to equal GTA V.
