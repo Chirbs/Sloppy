@@ -19,6 +19,7 @@ namespace OrchardShift
             bands = fieldBands ?? Array.Empty<GameObject>();
             totalUnits = Math.Max(1, total);
             remainingUnits = Math.Max(0L, Math.Min(totalUnits, remaining));
+            UpdateFootprint();
             var collider = GetComponent<BoxCollider>();
             collider.isTrigger = true;
             RefreshBands();
@@ -40,6 +41,7 @@ namespace OrchardShift
             if (amount <= 0) return;
             totalUnits += amount;
             remainingUnits += amount;
+            UpdateFootprint();
             RefreshBands();
         }
 
@@ -47,6 +49,12 @@ namespace OrchardShift
         {
             remainingUnits = value ? totalUnits : 0;
             RefreshBands();
+        }
+
+        private void UpdateFootprint()
+        {
+            float areaScale = Mathf.Sqrt(totalUnits / 1000000f);
+            transform.localScale = new Vector3(areaScale, 1f, areaScale);
         }
 
         private void RefreshBands()

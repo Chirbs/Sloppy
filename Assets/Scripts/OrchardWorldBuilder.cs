@@ -49,7 +49,9 @@ namespace OrchardShift
             concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .92f, new Vector2(8f, 5f));
             woodMaterial = Textured("Textures/weathered_wood_albedo", Color.white, .78f, Vector2.one);
             steelMaterial = Textured("Textures/galvanized_steel_albedo", Color.white, .72f, new Vector2(2f, 2f));
+            steelMaterial.SetFloat("_Metallic", .62f);
             yellowPaintMaterial = Textured("Textures/harvester_yellow_paint_albedo", Color.white, .62f, new Vector2(2f, 2f));
+            yellowPaintMaterial.SetFloat("_Metallic", .16f);
             tireMaterial = Textured("Textures/farm_tire_rubber_albedo", Color.white, .18f, new Vector2(1f, 1f));
             glassMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             glassMaterial.SetFloat("_Surface", 1f);
