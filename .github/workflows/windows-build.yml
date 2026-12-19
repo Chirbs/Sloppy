@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y xvfb scrot python3-pil
           xvfb-run -a -s "-screen 0 1920x810x24" bash -c 'godot --path . --rendering-method gl_compatibility --resolution 1920x810 > /tmp/godot-window.log 2>&1 & pid=$!; sleep 6; scrot /tmp/orchard-frame.png; kill $pid || true'
           cat /tmp/godot-window.log
-          python3 -c 'from PIL import Image, ImageStat; im=Image.open("/tmp/orchard-frame.png").convert("RGB"); m=ImageStat.Stat(im).mean; print("Visual smoke test RGB mean:",m,"size:",im.size); assert max(m)>20, "Rendered frame appears black"'
+          /usr/bin/python3 -c 'from PIL import Image, ImageStat; im=Image.open("/tmp/orchard-frame.png").convert("RGB"); m=ImageStat.Stat(im).mean; print("Visual smoke test RGB mean:",m,"size:",im.size); assert max(m)>20, "Rendered frame appears black"'
       - name: Upload rendered reference frame
         uses: actions/upload-artifact@v4
         with:
