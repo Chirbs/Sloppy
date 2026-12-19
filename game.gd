@@ -353,9 +353,9 @@ func _set_region() -> void:
 		"res://assets/orchard_dawn.jpg",
 		"res://assets/greenhouse_morning.jpg",
 		"res://assets/citrus_coast.jpg",
-		"res://assets/citrus_coast.jpg",
-		"res://assets/orchard_dawn.jpg",
-		"res://assets/greenhouse_morning.jpg"
+		"res://assets/highland_terraces.jpg",
+		"res://assets/autumn_orchard.jpg",
+		"res://assets/night_blossom.jpg"
 	]
 	var energies := [0.78, 0.88, 0.84, 0.76, 0.70, 0.58]
 	var sun_tints := ["#ffe2b5", "#f6ecc7", "#ffe8bd", "#eff0e6", "#ffc894", "#9db3d8"]
