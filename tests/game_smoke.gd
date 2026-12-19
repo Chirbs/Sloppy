@@ -63,10 +63,15 @@ func _run() -> void:
 
 	# Exercise the full final delivery, save path, victory state and post-campaign mode.
 	game.level = game.CAMPAIGN_ORDERS
-	while not game.fruit_slots.is_empty():
+	for _item in range(game.fruit_slots.size()):
+		var remaining_before: int = game.fruit_slots.size()
 		var kind: int = game.fruit_slots[0].kind
 		game._select_fruit(0)
 		game._sort_selected(game.FRUIT_CATEGORY[kind])
+		if game.fruit_slots.size() >= remaining_before and not game.campaign_complete:
+			push_error("Sorting did not remove the selected field crop")
+			quit(1)
+			return
 	assert(game.campaign_complete, "The 180th shipment must complete the season")
 	assert(game.completion_panel.visible, "The season-complete panel should be visible")
 	game._continue_endless()
