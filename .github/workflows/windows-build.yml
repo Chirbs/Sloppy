@@ -1,0 +1,28 @@
+name: Build Windows game
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+      - name: Validate project scripts
+        run: godot --headless --editor --path . --quit
+      - name: Runtime smoke test
+        run: godot --headless --path . --quit-after 8
+      - name: Export Windows x64
+        run: mkdir -p build && godot --headless --path . --export-release "Windows Desktop" build/QuietShift.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuietShift-Windows-x64
+          path: build/QuietShift.exe
+          if-no-files-found: error
