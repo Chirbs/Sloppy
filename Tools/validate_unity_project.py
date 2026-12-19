@@ -15,8 +15,8 @@ for package, expected in required_packages.items():
         raise SystemExit(f"{package} must be pinned to {expected}; found {actual!r}")
 
 version = (root / "ProjectSettings/ProjectVersion.txt").read_text(encoding="utf-8")
-if "6000.7.0f1" not in version:
-    raise SystemExit("Project editor version must be Unity 6.7 LTS (6000.7.0f1)")
+if "6000.7.1f1" not in version:
+    raise SystemExit("Project editor version must be Unity 6.7 LTS (6000.7.1f1)")
 
 required_files = [
     "Assets/Scripts/OrchardBootstrap.cs",
