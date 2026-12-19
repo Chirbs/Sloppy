@@ -19,6 +19,7 @@ func _run() -> void:
 	_check(game.fruit_slots.size() == 24, "A fresh orchard order should contain 24 items")
 	_check(game.camera.current, "The world camera must be active")
 	_check(game.player is CharacterBody3D, "A controllable field worker must spawn")
+	_check(game.wheat_nodes.size() == 2, "Wheat should use two batched MultiMeshes")
 	var field_count: int = game.fruit_slots.size()
 	game.player.position = game.fruit_slots[0].position + Vector3(0, 0, 1)
 	game._field_action()
@@ -57,27 +58,19 @@ func _run() -> void:
 		)
 	game.level = 1
 
-	var initial_count: int = game.fruit_slots.size()
-	var first_kind: int = game.fruit_slots[0].kind
-	game._select_fruit(0)
-	game._sort_selected(game.FRUIT_CATEGORY[first_kind])
-	_check(
-		game.fruit_slots.size() == initial_count - 1,
-		"A correctly sorted fruit must leave the table"
-	)
-	_check(game.sorted_total == 1, "The lifetime sorted count should increase")
-
-	# Exercise the full final delivery, save path, victory state and post-campaign mode.
+	# Harvest and unload a complete shipment using the same field interaction as gameplay.
 	game.level = game.CAMPAIGN_ORDERS
+	game.basket_capacity = 100
 	for _item in range(game.fruit_slots.size()):
 		var remaining_before: int = game.fruit_slots.size()
-		var kind: int = game.fruit_slots[0].kind
-		game._select_fruit(0)
-		game._sort_selected(game.FRUIT_CATEGORY[kind])
-		if game.fruit_slots.size() >= remaining_before and not game.campaign_complete:
-			push_error("Sorting did not remove the selected field crop")
+		game.player.position = game.fruit_slots[0].position + Vector3(0, 0, 1)
+		game._field_action()
+		if game.fruit_slots.size() >= remaining_before:
+			push_error("Walking up to a crop did not harvest it")
 			quit(1)
 			return
+	game.player.position = Vector3(0, 0, 8)
+	game._field_action()
 	_check(game.campaign_complete, "The 180th shipment must complete the season")
 	_check(game.completion_panel.visible, "The season-complete panel should be visible")
 	game._continue_endless()
@@ -87,12 +80,15 @@ func _run() -> void:
 	)
 	game.coins = 10000
 	game._buy_upgrade("automation")
-	_check(game.automation_level == 1, "The conveyor upgrade should take effect")
+	_check(game.automation_level == 1, "The movement-speed upgrade should take effect")
 	var starting_capacity: int = game.basket_capacity
 	game._buy_upgrade("quality")
 	_check(game.basket_capacity == starting_capacity + 4, "Basket upgrades must add four slots")
 	game._buy_upgrade("combine")
 	_check(game.combine_level == 1, "The combine upgrade should be purchasable")
+	_check(game.combine_machine.visible, "The purchased combine should appear on the wheat plot")
+	game._buy_upgrade("irrigation")
+	_check(game.irrigation_level == 1, "Irrigation should increase farm payout")
 	game._save()
-	print("GAMEPLAY_SMOKE_OK: sorting, campaign, upgrades, persistence")
+	print("GAMEPLAY_SMOKE_OK: walking, harvest, barn delivery, campaign, upgrades, persistence")
 	quit(0)

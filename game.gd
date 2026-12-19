@@ -15,9 +15,6 @@ const FRUIT_NAMES = [
 	"Клубника",
 	"Черника"
 ]
-const CATEGORIES = ["Красные", "Жёлтые", "Оранжевые", "Зелёные"]
-const CATEGORY_COLOR = [Color("#b84739"), Color("#e2b743"), Color("#e47738"), Color("#608956")]
-const FRUIT_CATEGORY = [0, 3, 0, 1, 2, 1, 3, 3, 0, 2, 0, 0]
 const FRUIT_TINT = [
 	Color("#bd4437"),
 	Color("#9cad4b"),
@@ -48,15 +45,17 @@ var rng = RandomNumberGenerator.new()
 var camera: Camera3D
 var player: CharacterBody3D
 var player_visual: Node3D
+var combine_machine: Node3D
 var basket_count := 0
 var basket_capacity := 6
 var combine_level := 0
+var wheat_harvested := false
 var wheat_nodes: Array[Node3D] = []
+var irrigation_level := 0
 var fruit_root: Node3D
 var ui: CanvasLayer
 var fruit_slots: Array[Dictionary] = []
 var saved_remaining: Array[int] = []
-var selected_id := -1
 var misses_this_order := 0
 var perfect_orders := 0
 var campaign_complete := false
@@ -83,6 +82,10 @@ var stem_mesh: CylinderMesh
 var leaf_mesh: SphereMesh
 var grape_mesh: SphereMesh
 var seed_mesh: SphereMesh
+var wheat_stem_mesh: CylinderMesh
+var wheat_head_mesh: SphereMesh
+var wheat_stem_material: StandardMaterial3D
+var wheat_head_material: StandardMaterial3D
 var stem_material: StandardMaterial3D
 var leaf_material: StandardMaterial3D
 var seed_material: StandardMaterial3D
@@ -90,9 +93,6 @@ var sun_light: DirectionalLight3D
 var score_label: Label
 var order_label: Label
 var feedback_label: Label
-var card_grid: GridContainer
-var bins: Array[Button] = []
-var selected_card := -1
 var feedback_timer := 0.0
 var ambience_clock := 0.0
 var perf_elapsed := 0.0
@@ -125,8 +125,9 @@ func _process(delta: float) -> void:
 			Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
 		)
 		var direction := Vector3(move.x, 0, move.y).normalized()
-		player.velocity.x = direction.x * 5.2
-		player.velocity.z = direction.z * 5.2
+		var move_speed := 5.2 + automation_level * .7
+		player.velocity.x = direction.x * move_speed
+		player.velocity.z = direction.z * move_speed
 		player.move_and_slide()
 		player.position.x = clampf(player.position.x, -11.0, 11.0)
 		player.position.z = clampf(player.position.z, -12.0, 21.0)
@@ -143,9 +144,7 @@ func _process(delta: float) -> void:
 		var node: Node3D = fruit_slots[i].node
 		var base: Vector3 = fruit_slots[i].position
 		var float_y := sin(ambience_clock * 1.1 + i * .83) * .018
-		var selected_lift := .14 if i == selected_id else 0.0
-		node.position = node.position.lerp(base + Vector3(0, float_y + selected_lift, 0), blend)
-		node.scale = node.scale.lerp(Vector3.ONE * (1.1 if i == selected_id else 1.0), blend)
+		node.position = node.position.lerp(base + Vector3(0, float_y, 0), blend)
 		node.rotation.z = sin(ambience_clock * .7 + i) * .018
 	if perf_panel and perf_panel.visible:
 		perf_elapsed += delta
@@ -186,6 +185,17 @@ func _init_asset_cache() -> void:
 	seed_mesh.height = .07
 	seed_mesh.radial_segments = 8
 	seed_mesh.rings = 5
+	wheat_stem_mesh = CylinderMesh.new()
+	wheat_stem_mesh.top_radius = .035
+	wheat_stem_mesh.bottom_radius = .055
+	wheat_stem_mesh.height = .9
+	wheat_head_mesh = SphereMesh.new()
+	wheat_head_mesh.radius = .5
+	wheat_head_mesh.height = 1.0
+	wheat_head_mesh.radial_segments = 8
+	wheat_head_mesh.rings = 5
+	wheat_stem_material = _mat("#b89a4b", .86)
+	wheat_head_material = _mat("#e3bf60", .82)
 	stem_material = _mat("#665039", .7)
 	leaf_material = _mat("#67824a", .65)
 	seed_material = _mat("#f2d889", .62)
@@ -232,6 +242,44 @@ func _build_player() -> void:
 	dock_label.font_size = 48
 	dock_label.modulate = Color("#ffe1a5")
 	add_child(dock_label)
+	combine_machine = Node3D.new()
+	combine_machine.name = "Field combine"
+	combine_machine.position = Vector3(10.8, 0, 12.5)
+	var machine_body := MeshInstance3D.new()
+	var body_mesh := BoxMesh.new()
+	body_mesh.size = Vector3(1.5, .75, 1.25)
+	machine_body.mesh = body_mesh
+	machine_body.position.y = 1.0
+	machine_body.material_override = _mat("#c49a36", .62)
+	combine_machine.add_child(machine_body)
+	var cab := MeshInstance3D.new()
+	var cab_mesh := BoxMesh.new()
+	cab_mesh.size = Vector3(.85, .75, .72)
+	cab.mesh = cab_mesh
+	cab.position = Vector3(0, 1.62, -.12)
+	cab.material_override = _mat("#526b59", .48)
+	combine_machine.add_child(cab)
+	var cutter := MeshInstance3D.new()
+	var cutter_mesh := BoxMesh.new()
+	cutter_mesh.size = Vector3(2.25, .18, .32)
+	cutter.mesh = cutter_mesh
+	cutter.position = Vector3(0, .45, .95)
+	cutter.material_override = _mat("#43583e", .72)
+	combine_machine.add_child(cutter)
+	for x in [-.78, .78]:
+		for z in [-.38, .40]:
+			var wheel := MeshInstance3D.new()
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = .28
+			wheel_mesh.bottom_radius = .28
+			wheel_mesh.height = .16
+			wheel.mesh = wheel_mesh
+			wheel.position = Vector3(x, .34, z)
+			wheel.rotation.z = PI / 2
+			wheel.material_override = _mat("#34352d", .9)
+			combine_machine.add_child(wheel)
+	add_child(combine_machine)
+	combine_machine.visible = combine_level > 0
 
 
 func _build_world() -> void:
@@ -285,8 +333,8 @@ func _build_ui() -> void:
 	root.add_child(shop)
 	upgrade_panel = PanelContainer.new()
 	upgrade_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	upgrade_panel.position = Vector2(-270, -250)
-	upgrade_panel.custom_minimum_size = Vector2(540, 500)
+	upgrade_panel.position = Vector2(-270, -310)
+	upgrade_panel.custom_minimum_size = Vector2(540, 620)
 	upgrade_panel.add_theme_stylebox_override("panel", _panel(Color(0.055, 0.075, 0.06, .99), 20))
 	root.add_child(upgrade_panel)
 	var shop_box := VBoxContainer.new()
@@ -297,7 +345,7 @@ func _build_ui() -> void:
 	shop_heading.add_theme_font_size_override("font_size", 18)
 	shop_heading.add_theme_color_override("font_color", Color("#ead6ae"))
 	shop_box.add_child(shop_heading)
-	for upgrade_id in ["quality", "automation", "expansion", "harvest", "combine"]:
+	for upgrade_id in ["quality", "automation", "expansion", "harvest", "combine", "irrigation"]:
 		var upgrade_button := Button.new()
 		upgrade_button.custom_minimum_size.y = 78
 		upgrade_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -368,36 +416,6 @@ func _build_ui() -> void:
 	perf_label.add_theme_color_override("font_color", Color("#d6dfc9"))
 	perf_panel.add_child(perf_label)
 	perf_panel.visible = false
-	var bottom := PanelContainer.new()
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.position.y = -150
-	bottom.custom_minimum_size.y = 138
-	bottom.add_theme_stylebox_override("panel", _panel(Color(0.055, 0.07, 0.06, .97), 20))
-	root.add_child(bottom)
-	bottom.visible = false
-	var inner := VBoxContainer.new()
-	inner.add_theme_constant_override("separation", 7)
-	bottom.add_child(inner)
-	var bin_title := Label.new()
-	bin_title.text = "   ЦВЕТОВЫЕ ЯЩИКИ     ·     выберите подходящую корзину"
-	bin_title.add_theme_font_size_override("font_size", 11)
-	bin_title.add_theme_color_override("font_color", Color("#b8b6a1"))
-	inner.add_child(bin_title)
-	var binrow := HBoxContainer.new()
-	binrow.add_theme_constant_override("separation", 11)
-	inner.add_child(binrow)
-	for i in range(4):
-		var b := Button.new()
-		b.text = "  %s урожай" % CATEGORIES[i]
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 65
-		b.add_theme_font_size_override("font_size", 16)
-		b.add_theme_color_override("font_color", Color("#fff4dc"))
-		b.add_theme_stylebox_override("normal", _panel(CATEGORY_COLOR[i].darkened(.50), 12))
-		b.add_theme_stylebox_override("hover", _panel(CATEGORY_COLOR[i].darkened(.28), 12))
-		b.pressed.connect(_sort_selected.bind(i))
-		binrow.add_child(b)
-		bins.append(b)
 	feedback_label = Label.new()
 	feedback_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	feedback_label.position = Vector2(-320, -185)
@@ -449,13 +467,15 @@ func _set_region() -> void:
 
 
 func _spawn_batch() -> void:
+	var resuming_saved_field := not saved_remaining.is_empty()
+	if not resuming_saved_field:
+		wheat_harvested = false
 	if is_instance_valid(fruit_root):
 		fruit_root.queue_free()
 	fruit_root = Node3D.new()
 	fruit_root.name = "Produce"
 	add_child(fruit_root)
 	fruit_slots.clear()
-	selected_id = -1
 	var cols := COLS + expansion_level * 2
 	var tray_count := ROWS * cols
 	var unlocked_kinds := mini(FRUIT_NAMES.size(), 5 + int((level - 1) / 5) * 2)
@@ -482,23 +502,43 @@ func _spawn_batch() -> void:
 		var fruit := _fruit_model(kind, pos)
 		fruit_root.add_child(fruit)
 		fruit_slots.append({"kind": kind, "node": fruit, "position": pos})
-	# A small wheat plot is visible beside the orchard; the combine upgrades harvest it on unload.
+	# Batch the wheat into two MultiMeshes (stalks and seed heads) to keep draw calls low.
+	wheat_nodes.clear()
+	var stem_batch := MultiMesh.new()
+	stem_batch.transform_format = MultiMesh.TRANSFORM_3D
+	stem_batch.mesh = wheat_stem_mesh
+	stem_batch.instance_count = 30
+	var head_batch := MultiMesh.new()
+	head_batch.transform_format = MultiMesh.TRANSFORM_3D
+	head_batch.mesh = wheat_head_mesh
+	head_batch.instance_count = 30
 	for i in range(30):
-		var stalk := MeshInstance3D.new()
-		var stem := CylinderMesh.new()
-		stem.top_radius = .035
-		stem.bottom_radius = .055
-		stem.height = .9
-		stalk.mesh = stem
-		stalk.material_override = _mat("#c9a84f", .86)
-		stalk.position = Vector3(9.0 + float(i % 5) * .38, .48, 13.0 + float(i / 5) * .65)
-		fruit_root.add_child(stalk)
+		var plot_pos := Vector3(9.0 + float(i % 5) * .38, 0, 13.0 + float(i / 5) * .65)
+		stem_batch.set_instance_transform(
+			i, Transform3D(Basis.IDENTITY, plot_pos + Vector3(0, .45, 0))
+		)
+		var head_basis := Basis.from_scale(Vector3(.34, .48, .34))
+		head_batch.set_instance_transform(i, Transform3D(head_basis, plot_pos + Vector3(0, 1.0, 0)))
+	var stems := MultiMeshInstance3D.new()
+	stems.name = "Wheat stems"
+	stems.multimesh = stem_batch
+	stems.material_override = wheat_stem_material
+	fruit_root.add_child(stems)
+	var heads := MultiMeshInstance3D.new()
+	heads.name = "Wheat heads"
+	heads.multimesh = head_batch
+	heads.material_override = wheat_head_material
+	fruit_root.add_child(heads)
+	wheat_nodes.append(stems)
+	wheat_nodes.append(heads)
+	if wheat_harvested:
+		stems.visible = false
+		heads.visible = false
 
 
 func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
-	root.set_meta("fruit_id", fruit_slots.size())
 	var mat := _fruit_material(kind)
 	var shape := fruit_body_mesh
 	if kind == 9:
@@ -550,17 +590,6 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	leaf.position = Vector3(.12, .53, .04)
 	leaf.rotation.y = .55
 	root.add_child(leaf)
-	var hit := StaticBody3D.new()
-	hit.collision_layer = 0
-	hit.collision_mask = 0
-	hit.name = "Hit"
-	hit.set_meta("fruit_id", fruit_slots.size())
-	var coll := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = .67
-	coll.shape = sphere
-	hit.add_child(coll)
-	root.add_child(hit)
 	return root
 
 
@@ -625,34 +654,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 		_field_action()
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var point := get_viewport().get_mouse_position()
-		var ray_from := camera.project_ray_origin(point)
-		var ray_to := ray_from + camera.project_ray_normal(point) * 100.0
-		var query := PhysicsRayQueryParameters3D.create(ray_from, ray_to)
-		query.collide_with_areas = true
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			var collider: Object = hit.get("collider")
-			if collider and collider.has_meta("fruit_id"):
-				_select_fruit(int(collider.get_meta("fruit_id")))
 
 
 func _field_action() -> void:
 	if basket_count > 0 and player.global_position.distance_to(Vector3(0, 0, 8)) < 2.5:
 		var deposited := basket_count
-		if combine_level > 0:
-			deposited += 30
-			for stalk in fruit_root.get_children():
-				if stalk is MeshInstance3D and stalk.mesh is CylinderMesh:
-					stalk.visible = false
+		if combine_level > 0 and not wheat_harvested:
+			deposited += 30 * combine_level
+			wheat_harvested = true
+			for wheat_batch in wheat_nodes:
+				wheat_batch.visible = false
 		basket_count = 0
-		coins += deposited * (2 + quality_upgrade)
+		coins += deposited * (2 + quality_upgrade + irrigation_level)
 		score += deposited * 10
 		_show_feedback(
 			(
 				"Урожай принят в амбар: %d плодов   ·   +%d ◈"
-				% [deposited, deposited * (2 + quality_upgrade)]
+				% [deposited, deposited * (2 + quality_upgrade + irrigation_level)]
 			),
 			true
 		)
@@ -665,7 +683,7 @@ func _field_action() -> void:
 		_show_feedback("Корзина полна! Подойдите к амбару и разгрузите её", false)
 		return
 	var nearest := -1
-	var nearest_distance := 2.5
+	var nearest_distance := 2.5 + harvest_upgrade * .4
 	for i in range(fruit_slots.size()):
 		var crop: Node3D = fruit_slots[i].node
 		var distance := player.global_position.distance_to(crop.global_position)
@@ -695,20 +713,6 @@ func _finish_field_order() -> void:
 	_spawn_batch()
 
 
-func _select_fruit(id: int) -> void:
-	if id < 0 or id >= fruit_slots.size():
-		return
-	selected_id = id
-	var item: Dictionary = fruit_slots[id]
-	feedback_label.text = "%s  ·  выберите цветной ящик" % FRUIT_NAMES[item.kind]
-	feedback_timer = 5.0
-	for i in range(fruit_slots.size()):
-		var node: Node3D = fruit_slots[i].node
-		node.scale = Vector3.ONE * (1.11 if i == id else 1.0)
-		node.position = fruit_slots[i].position + Vector3(0, .12 if i == id else 0, 0)
-	_refresh_ui()
-
-
 func _collect_fruit(index: int) -> int:
 	var node: Node3D = fruit_slots[index].node
 	fruit_slots.remove_at(index)
@@ -719,29 +723,6 @@ func _collect_fruit(index: int) -> int:
 		var hit_body: StaticBody3D = fruit_slots[i].node.get_node("Hit")
 		hit_body.set_meta("fruit_id", i)
 	return 1
-
-
-func _sort_selected(category: int) -> void:
-	if selected_id < 0 or selected_id >= fruit_slots.size():
-		return
-	var kind: int = fruit_slots[selected_id].kind
-	if FRUIT_CATEGORY[kind] == category:
-		_collect_fruit(selected_id)
-		combo += 1
-		best_combo = maxi(best_combo, combo)
-		coins += 2 + mini(combo, 12)
-		score += 10 + combo * 2
-		selected_id = -1
-		if fruit_slots.is_empty():
-			_finish_field_order()
-		else:
-			_show_feedback("Верно отсортировано. В новой смене можно собирать прямо на поле!", true)
-	else:
-		misses_this_order += 1
-		combo = 0
-		_show_feedback("Неверная категория урожая", false)
-	_refresh_ui()
-	_save()
 
 
 func _show_feedback(text: String, good: bool) -> void:
@@ -781,7 +762,8 @@ func _refresh_upgrades() -> void:
 		140 + automation_level * 220,
 		260 + expansion_level * 380,
 		110 + harvest_upgrade * 150,
-		500 + combine_level * 900
+		500 + combine_level * 900,
+		180 + irrigation_level * 260
 	]
 	var titles := [
 		(
@@ -789,21 +771,22 @@ func _refresh_upgrades() -> void:
 			% [quality_upgrade, basket_capacity]
 		),
 		(
-			"Умный сортировщик  ·  Ур. %d\nСам раскладывает %d дополнительных плодов за выбор"
-			% [automation_level, automation_level]
+			"Ботинки сборщика  ·  Ур. %d\nСкорость ходьбы: %.1f м/с"
+			% [automation_level, 5.2 + automation_level * .7]
 		),
 		(
-			"Расширение стола  ·  Ур. %d\n+8 фруктов в каждой поставке — больше объём, больше награда"
+			"Расширение сада  ·  Ур. %d\nБольше посадочных рядов и +8 фруктов за смену"
 			% expansion_level
 		),
 		(
-			"Договор с питомником  ·  Ур. %d\nБонус к выплате за поставку: %d монет"
-			% [harvest_upgrade, harvest_upgrade * 18]
+			"Длинные садовые ножницы  ·  Ур. %d\nСрывайте плоды с расстояния %.1f м"
+			% [harvest_upgrade, 2.5 + harvest_upgrade * .4]
 		),
 		(
-			"Зерноуборочный комбайн  ·  Ур. %d\nУбирает пшеницу вместе с разгрузкой корзины"
-			% combine_level
-		)
+			"Зерноуборочный комбайн  ·  Ур. %d\nУрожай комбайна: %d пучков за разгрузку"
+			% [combine_level, combine_level * 30]
+		),
+		"Капельный полив  ·  Ур. %d\n+1 монета с каждого сданного продукта" % irrigation_level
 	]
 	for i in range(upgrade_buttons.size()):
 		upgrade_buttons[i].text = "%s\nКупить / улучшить   ·   ◈ %d" % [titles[i], costs[i]]
@@ -825,6 +808,8 @@ func _buy_upgrade(upgrade_id: String) -> void:
 			cost = 110 + harvest_upgrade * 150
 		"combine":
 			cost = 500 + combine_level * 900
+		"irrigation":
+			cost = 180 + irrigation_level * 260
 	if coins < cost:
 		_show_feedback("В кассе %d монет, нужно %d — продолжайте сортировку" % [coins, cost], false)
 		return
@@ -841,6 +826,9 @@ func _buy_upgrade(upgrade_id: String) -> void:
 			harvest_upgrade += 1
 		"combine":
 			combine_level += 1
+			combine_machine.visible = true
+		"irrigation":
+			irrigation_level += 1
 	_show_feedback("Апгрейд куплен! Производительность мастерской выросла.", true)
 	_save()
 	_refresh_ui()
@@ -874,9 +862,6 @@ func _refresh_ui() -> void:
 	)
 	if upgrade_panel and upgrade_panel.visible:
 		_refresh_upgrades()
-	if is_instance_valid(card_grid):
-		for i in range(bins.size()):
-			bins[i].text = "  %s урожай" % CATEGORIES[i]
 
 
 func _save() -> void:
@@ -904,7 +889,9 @@ func _save() -> void:
 				"remaining": remaining,
 				"basket": basket_count,
 				"basket_capacity": basket_capacity,
-				"combine": combine_level
+				"combine": combine_level,
+				"irrigation": irrigation_level,
+				"wheat_harvested": wheat_harvested
 			}
 		)
 
@@ -932,5 +919,7 @@ func _load() -> void:
 		basket_capacity = int(d.get("basket_capacity", 6 + quality_upgrade * 4))
 		basket_count = int(d.get("basket", 0))
 		combine_level = int(d.get("combine", 0))
+		irrigation_level = int(d.get("irrigation", 0))
+		wheat_harvested = bool(d.get("wheat_harvested", false))
 		for saved_kind in d.get("remaining", []):
 			saved_remaining.append(int(saved_kind))
