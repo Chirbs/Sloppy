@@ -11,5 +11,5 @@ if errorlevel 1 (
   echo Unity build failed. See "%~dp0Build\unity-build.log"
   exit /b 1
 )
-echo Built "%~dp0Build\OrchardShift.exe"
+echo Built "%~dp0Build\GoldenField.exe"
 endlocal
