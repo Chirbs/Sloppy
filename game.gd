@@ -46,6 +46,12 @@ const REGION_NAMES = [
 ]
 var rng = RandomNumberGenerator.new()
 var camera: Camera3D
+var player: CharacterBody3D
+var player_visual: Node3D
+var basket_count := 0
+var basket_capacity := 6
+var combine_level := 0
+var wheat_nodes: Array[Node3D] = []
 var fruit_root: Node3D
 var ui: CanvasLayer
 var fruit_slots: Array[Dictionary] = []
@@ -100,6 +106,7 @@ func _ready() -> void:
 	_init_asset_cache()
 	_load()
 	_build_world()
+	_build_player()
 	_build_ui()
 	_set_region()
 	if campaign_complete:
@@ -112,6 +119,21 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	ambience_clock += delta
+	if is_instance_valid(player):
+		var move := Vector2(
+			Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+			Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
+		)
+		var direction := Vector3(move.x, 0, move.y).normalized()
+		player.velocity.x = direction.x * 5.2
+		player.velocity.z = direction.z * 5.2
+		player.move_and_slide()
+		player.position.x = clampf(player.position.x, -11.0, 11.0)
+		player.position.z = clampf(player.position.z, -12.0, 21.0)
+		camera.position = camera.position.lerp(
+			player.position + Vector3(0, 15, -13), minf(delta * 3, 1)
+		)
+		camera.look_at(player.position + Vector3(0, 0.4, 2), Vector3.UP)
 	feedback_timer = maxf(0.0, feedback_timer - delta)
 	if feedback_timer == 0.0 and is_instance_valid(feedback_label):
 		feedback_label.text = ""
@@ -177,6 +199,41 @@ func _mat(hex: String, roughness := 0.78) -> StandardMaterial3D:
 	return material
 
 
+func _build_player() -> void:
+	player = CharacterBody3D.new()
+	player.name = "FieldWorker"
+	player.position = Vector3(0, 0.05, 5)
+	var body := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = .38
+	capsule.height = 1.65
+	body.mesh = capsule
+	body.position.y = .83
+	body.material_override = _mat("#355744", .7)
+	player.add_child(body)
+	var collider := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = .38
+	shape.height = 1.65
+	collider.shape = shape
+	collider.position.y = .83
+	player.add_child(collider)
+	add_child(player)
+	var dock := MeshInstance3D.new()
+	var dock_mesh := BoxMesh.new()
+	dock_mesh.size = Vector3(2.8, .75, 1.5)
+	dock.mesh = dock_mesh
+	dock.position = Vector3(0, .38, 8)
+	dock.material_override = _mat("#9b7043", .9)
+	add_child(dock)
+	var dock_label := Label3D.new()
+	dock_label.text = "АМБАР  ·  E — РАЗГРУЗИТЬ"
+	dock_label.position = Vector3(0, 1.15, 8)
+	dock_label.font_size = 48
+	dock_label.modulate = Color("#ffe1a5")
+	add_child(dock_label)
+
+
 func _build_world() -> void:
 	var world_script = load("res://world.gd")
 	var world = world_script.new()
@@ -212,7 +269,7 @@ func _build_ui() -> void:
 	score_label.add_theme_color_override("font_color", Color("#c5c6ad"))
 	headbox.add_child(score_label)
 	var instruction := Label.new()
-	instruction.text = "Выберите плод → цветной ящик     ·     F3: FPS и VRAM"
+	instruction.text = "WASD — ходить   ·   E — собрать / разгрузить у амбара   ·   F3 — FPS"
 	instruction.position = Vector2(24, 126)
 	instruction.add_theme_font_size_override("font_size", 14)
 	instruction.add_theme_color_override("font_color", Color("#fff0cf"))
@@ -240,7 +297,7 @@ func _build_ui() -> void:
 	shop_heading.add_theme_font_size_override("font_size", 18)
 	shop_heading.add_theme_color_override("font_color", Color("#ead6ae"))
 	shop_box.add_child(shop_heading)
-	for upgrade_id in ["quality", "automation", "expansion", "harvest"]:
+	for upgrade_id in ["quality", "automation", "expansion", "harvest", "combine"]:
 		var upgrade_button := Button.new()
 		upgrade_button.custom_minimum_size.y = 78
 		upgrade_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -317,6 +374,7 @@ func _build_ui() -> void:
 	bottom.custom_minimum_size.y = 138
 	bottom.add_theme_stylebox_override("panel", _panel(Color(0.055, 0.07, 0.06, .97), 20))
 	root.add_child(bottom)
+	bottom.visible = false
 	var inner := VBoxContainer.new()
 	inner.add_theme_constant_override("separation", 7)
 	bottom.add_child(inner)
@@ -417,13 +475,24 @@ func _spawn_batch() -> void:
 		var kind: int = kinds[i % kinds.size()]
 		var col := i % cols
 		var row := int(i / cols)
-		var spacing := 12.8 / cols
+		var spacing := 16.0 / cols
 		var pos := Vector3(
-			(col - (cols - 1) * .5) * spacing, 1.72 + sin(i * 2.3) * .025, (row - 1.5) * 1.55
+			(col - (cols - 1) * .5) * spacing, .78 + sin(i * 2.3) * .025, 13.0 + row * 2.15
 		)
 		var fruit := _fruit_model(kind, pos)
 		fruit_root.add_child(fruit)
 		fruit_slots.append({"kind": kind, "node": fruit, "position": pos})
+	# A small wheat plot is visible beside the orchard; the combine upgrades harvest it on unload.
+	for i in range(30):
+		var stalk := MeshInstance3D.new()
+		var stem := CylinderMesh.new()
+		stem.top_radius = .035
+		stem.bottom_radius = .055
+		stem.height = .9
+		stalk.mesh = stem
+		stalk.material_override = _mat("#c9a84f", .86)
+		stalk.position = Vector3(9.0 + float(i % 5) * .38, .48, 13.0 + float(i / 5) * .65)
+		fruit_root.add_child(stalk)
 
 
 func _fruit_model(kind: int, pos: Vector3) -> Node3D:
@@ -482,6 +551,8 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	leaf.rotation.y = .55
 	root.add_child(leaf)
 	var hit := StaticBody3D.new()
+	hit.collision_layer = 0
+	hit.collision_mask = 0
 	hit.name = "Hit"
 	hit.set_meta("fruit_id", fruit_slots.size())
 	var coll := CollisionShape3D.new()
@@ -551,6 +622,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
 		perf_panel.visible = not perf_panel.visible
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
+		_field_action()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var point := get_viewport().get_mouse_position()
 		var ray_from := camera.project_ray_origin(point)
@@ -562,6 +636,63 @@ func _unhandled_input(event: InputEvent) -> void:
 			var collider: Object = hit.get("collider")
 			if collider and collider.has_meta("fruit_id"):
 				_select_fruit(int(collider.get_meta("fruit_id")))
+
+
+func _field_action() -> void:
+	if basket_count > 0 and player.global_position.distance_to(Vector3(0, 0, 8)) < 2.5:
+		var deposited := basket_count
+		if combine_level > 0:
+			deposited += 30
+			for stalk in fruit_root.get_children():
+				if stalk is MeshInstance3D and stalk.mesh is CylinderMesh:
+					stalk.visible = false
+		basket_count = 0
+		coins += deposited * (2 + quality_upgrade)
+		score += deposited * 10
+		_show_feedback(
+			(
+				"Урожай принят в амбар: %d плодов   ·   +%d ◈"
+				% [deposited, deposited * (2 + quality_upgrade)]
+			),
+			true
+		)
+		if fruit_slots.is_empty():
+			_finish_field_order()
+		_refresh_ui()
+		_save()
+		return
+	if basket_count >= basket_capacity:
+		_show_feedback("Корзина полна! Подойдите к амбару и разгрузите её", false)
+		return
+	var nearest := -1
+	var nearest_distance := 2.5
+	for i in range(fruit_slots.size()):
+		var crop: Node3D = fruit_slots[i].node
+		var distance := player.global_position.distance_to(crop.global_position)
+		if distance < nearest_distance:
+			nearest = i
+			nearest_distance = distance
+	if nearest >= 0:
+		_collect_fruit(nearest)
+		basket_count += 1
+		_show_feedback(
+			"Собрано в корзину: %d / %d   ·   до амбара — на юг" % [basket_count, basket_capacity],
+			true
+		)
+	else:
+		_show_feedback("Подойдите к дереву и нажмите E, чтобы сорвать урожай", false)
+	_refresh_ui()
+
+
+func _finish_field_order() -> void:
+	if level >= CAMPAIGN_ORDERS and not endless_mode:
+		campaign_complete = true
+		_show_completion()
+		return
+	level += 1
+	if (level - 1) % ORDERS_PER_REGION == 0:
+		_set_region()
+	_spawn_batch()
 
 
 func _select_fruit(id: int) -> void:
@@ -592,102 +723,23 @@ func _collect_fruit(index: int) -> int:
 
 func _sort_selected(category: int) -> void:
 	if selected_id < 0 or selected_id >= fruit_slots.size():
-		_show_feedback("Сначала выберите плод на столе", false)
 		return
-	var item: Dictionary = fruit_slots[selected_id]
-	var kind: int = item.kind
+	var kind: int = fruit_slots[selected_id].kind
 	if FRUIT_CATEGORY[kind] == category:
-		var sorted_now := 0
-		var combo_gain := _collect_fruit(selected_id)
-		sorted_now += 1
-		combo += combo_gain
+		_collect_fruit(selected_id)
+		combo += 1
 		best_combo = maxi(best_combo, combo)
-		# Powerful conveyor upgrade: a correct pick also sweeps matching nearby fruit.
-		for _sweep in range(automation_level):
-			var found := -1
-			for candidate in range(fruit_slots.size()):
-				if FRUIT_CATEGORY[fruit_slots[candidate].kind] == category:
-					found = candidate
-					break
-			if found < 0:
-				break
-			sorted_now += 1
-			combo += _collect_fruit(found)
-			best_combo = maxi(best_combo, combo)
-		var reward := (
-			ceili((2 + mini(combo, 12)) * (1.0 + quality_upgrade * .5))
-			+ sorted_now * harvest_upgrade * 18
-		)
-		coins += reward
-		score += sorted_now * (10 + combo * 2)
-		_show_feedback(
-			"Отлично!   %d плодов в ящик   +%d   ·   серия ×%d" % [sorted_now, reward, combo], true
-		)
+		coins += 2 + mini(combo, 12)
+		score += 10 + combo * 2
 		selected_id = -1
 		if fruit_slots.is_empty():
-			if misses_this_order == 0:
-				perfect_orders += 1
-				var perfect_bonus := 25 + level * 3
-				coins += perfect_bonus
-				_show_feedback(
-					(
-						"Идеальная поставка!   +%d премии   ·   %d безошибочных заказов"
-						% [perfect_bonus, perfect_orders]
-					),
-					true
-				)
-				if perfect_orders % 10 == 0:
-					coins += 150
-					_show_feedback(
-						"Мастерская получила награду за 10 идеальных поставок: +150 ◈", true
-					)
-			else:
-				_show_feedback("Поставка закрыта. Безошибочных заказов: %d" % perfect_orders, true)
-			coins += harvest_upgrade * 18
-			misses_this_order = 0
-			if level >= CAMPAIGN_ORDERS and not endless_mode:
-				campaign_complete = true
-				_show_completion()
-			else:
-				level += 1
-				if (level - 1) % ORDERS_PER_REGION == 0:
-					_set_region()
-					var region_bonus := 300 + int((level - 1) / ORDERS_PER_REGION) * 120
-					coins += region_bonus
-					_show_feedback(
-						(
-							"Новый регион открыт!   %s   ·   инвестиционная премия +%d ◈"
-							% [
-								REGION_NAMES[mini(int((level - 1) / ORDERS_PER_REGION), 5)],
-								region_bonus
-							]
-						),
-						true
-					)
-				elif (level - 1) % 5 == 0:
-					_show_feedback(
-						(
-							"В питомнике созрела новая культура.   Смена %d / %d"
-							% [level, CAMPAIGN_ORDERS]
-						),
-						true
-					)
-				_spawn_batch()
+			_finish_field_order()
+		else:
+			_show_feedback("Верно отсортировано. В новой смене можно собирать прямо на поле!", true)
 	else:
 		misses_this_order += 1
 		combo = 0
-		coins = maxi(0, coins - 1)
-		_show_feedback(
-			(
-				"Не тот ящик! %s относится к категории «%s». Серия сброшена."
-				% [FRUIT_NAMES[kind], CATEGORIES[FRUIT_CATEGORY[kind]]]
-			),
-			false
-		)
-		var rejected: Node3D = item.node
-		rejected.position = item.position
-		rejected.scale = Vector3.ONE
-		selected_id = -1
+		_show_feedback("Неверная категория урожая", false)
 	_refresh_ui()
 	_save()
 
@@ -728,10 +780,14 @@ func _refresh_upgrades() -> void:
 		65 + quality_upgrade * 80,
 		140 + automation_level * 220,
 		260 + expansion_level * 380,
-		110 + harvest_upgrade * 150
+		110 + harvest_upgrade * 150,
+		500 + combine_level * 900
 	]
 	var titles := [
-		"Премиальные перчатки  ·  Ур. %d\n+50%% монет за каждый предмет" % quality_upgrade,
+		(
+			"Корзина сборщика  ·  Ур. %d\nВместимость %d плодов за рейс в амбар"
+			% [quality_upgrade, basket_capacity]
+		),
 		(
 			"Умный сортировщик  ·  Ур. %d\nСам раскладывает %d дополнительных плодов за выбор"
 			% [automation_level, automation_level]
@@ -741,8 +797,12 @@ func _refresh_upgrades() -> void:
 			% expansion_level
 		),
 		(
-			"Договор с питомником  ·  Ур. %d\n+%d монет бонусом за каждый заполненный заказ"
+			"Договор с питомником  ·  Ур. %d\nБонус к выплате за поставку: %d монет"
 			% [harvest_upgrade, harvest_upgrade * 18]
+		),
+		(
+			"Зерноуборочный комбайн  ·  Ур. %d\nУбирает пшеницу вместе с разгрузкой корзины"
+			% combine_level
 		)
 	]
 	for i in range(upgrade_buttons.size()):
@@ -763,6 +823,8 @@ func _buy_upgrade(upgrade_id: String) -> void:
 			cost = 260 + expansion_level * 380
 		"harvest":
 			cost = 110 + harvest_upgrade * 150
+		"combine":
+			cost = 500 + combine_level * 900
 	if coins < cost:
 		_show_feedback("В кассе %d монет, нужно %d — продолжайте сортировку" % [coins, cost], false)
 		return
@@ -770,12 +832,15 @@ func _buy_upgrade(upgrade_id: String) -> void:
 	match upgrade_id:
 		"quality":
 			quality_upgrade += 1
+			basket_capacity += 4
 		"automation":
 			automation_level += 1
 		"expansion":
 			expansion_level += 1
 		"harvest":
 			harvest_upgrade += 1
+		"combine":
+			combine_level += 1
 	_show_feedback("Апгрейд куплен! Производительность мастерской выросла.", true)
 	_save()
 	_refresh_ui()
@@ -796,12 +861,13 @@ func _refresh_ui() -> void:
 		"∞" if endless_mode else str(mini(level, CAMPAIGN_ORDERS)) + "/" + str(CAMPAIGN_ORDERS)
 	)
 	order_label.text = (
-		"СЕЗОН  %s   ·   %s\nПОСТАВКА  %d%%   ·   без ошибок: %d\n%d плодов   ·   лучший комбо ×%d"
+		"СЕЗОН  %s   ·   %s\nСОБРАНО  %d%%   ·   корзина %d / %d\n%d на поле   ·   лучший комбо ×%d"
 		% [
 			campaign_status,
 			region,
 			int((tray_size - fruit_slots.size()) * 100.0 / tray_size),
-			perfect_orders,
+			basket_count,
+			basket_capacity,
 			fruit_slots.size(),
 			best_combo
 		]
@@ -835,7 +901,10 @@ func _save() -> void:
 				"perfect": perfect_orders,
 				"campaign_complete": campaign_complete,
 				"endless": endless_mode,
-				"remaining": remaining
+				"remaining": remaining,
+				"basket": basket_count,
+				"basket_capacity": basket_capacity,
+				"combine": combine_level
 			}
 		)
 
@@ -860,5 +929,8 @@ func _load() -> void:
 		perfect_orders = int(d.get("perfect", 0))
 		campaign_complete = bool(d.get("campaign_complete", false))
 		endless_mode = bool(d.get("endless", false))
+		basket_capacity = int(d.get("basket_capacity", 6 + quality_upgrade * 4))
+		basket_count = int(d.get("basket", 0))
+		combine_level = int(d.get("combine", 0))
 		for saved_kind in d.get("remaining", []):
 			saved_remaining.append(int(saved_kind))

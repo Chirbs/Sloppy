@@ -12,6 +12,18 @@ func _run() -> void:
 	await process_frame
 	assert(game.fruit_slots.size() == 24, "A fresh orchard order should contain 24 items")
 	assert(game.camera.current, "The world camera must be active")
+	assert(game.player is CharacterBody3D, "A controllable field worker must spawn")
+	var field_count: int = game.fruit_slots.size()
+	game.player.position = game.fruit_slots[0].position + Vector3(0, 0, 1)
+	game._field_action()
+	assert(game.basket_count == 1, "E near a crop must put it in the basket")
+	assert(
+		game.fruit_slots.size() == field_count - 1, "Harvesting must remove the crop from the field"
+	)
+	game.player.position = Vector3(0, 0, 8)
+	game._field_action()
+	assert(game.basket_count == 0, "E at the barn must unload the basket")
+	game._spawn_batch()
 	var perf_key := InputEventKey.new()
 	perf_key.keycode = KEY_F3
 	perf_key.pressed = true
@@ -24,7 +36,10 @@ func _run() -> void:
 		"The panorama should be active"
 	)
 	var view_direction: Vector3 = -game.camera.global_transform.basis.z
-	var target_direction: Vector3 = (Vector3(0, 1.1, 0) - game.camera.global_position).normalized()
+	var target_direction: Vector3 = (
+		(game.player.global_position + Vector3(0, 0.4, 2) - game.camera.global_position)
+		. normalized()
+	)
 	assert(view_direction.dot(target_direction) > .99, "The camera must face the sorting table")
 	for region_order in [1, 31, 61, 91, 121, 151]:
 		game.level = region_order
@@ -61,6 +76,11 @@ func _run() -> void:
 	game.coins = 10000
 	game._buy_upgrade("automation")
 	assert(game.automation_level == 1, "The conveyor upgrade should take effect")
+	var starting_capacity: int = game.basket_capacity
+	game._buy_upgrade("quality")
+	assert(game.basket_capacity == starting_capacity + 4, "Basket upgrades must add four slots")
+	game._buy_upgrade("combine")
+	assert(game.combine_level == 1, "The combine upgrade should be purchasable")
 	game._save()
 	print("GAMEPLAY_SMOKE_OK: sorting, campaign, upgrades, persistence")
 	quit(0)

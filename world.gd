@@ -77,11 +77,13 @@ func _build_world() -> void:
 		)
 	_make_box("shed roof", Vector3(0, 7.2, -12), Vector3(30, .35, 2.8), _mat("#4f594e"), false)
 	# Wide, beautifully lit timber sorting table.
-	_make_box("table top", Vector3(0, 1.03, 0), Vector3(14.9, .32, 7.7), _mat("#98734b", .72), true)
+	_make_box(
+		"table top", Vector3(0, 1.03, 0), Vector3(14.9, .32, 7.7), _mat("#98734b", .72), false
+	)
 	for x in [-6.7, 6.7]:
 		for z in [-3.1, 3.1]:
 			_make_box(
-				"table leg", Vector3(x, .48, z), Vector3(.32, 1.0, .32), _mat("#634930"), true
+				"table leg", Vector3(x, .48, z), Vector3(.32, 1.0, .32), _mat("#634930"), false
 			)
 	for i in range(17):
 		_make_box(
@@ -172,7 +174,7 @@ func _make_sphere(
 
 
 func _make_crate(pos: Vector3, material: Material, width: float) -> void:
-	_make_box("wood crate bottom", pos, Vector3(width, .13, width), material, true)
+	_make_box("wood crate bottom", pos, Vector3(width, .13, width), material, false)
 	for side in [-1, 1]:
 		for i in range(4):
 			_make_box(
