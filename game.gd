@@ -598,7 +598,7 @@ func _fruit_shape_scale(kind: int) -> Vector3:
 			return Vector3(.85, .65, .8)
 		10:
 			return Vector3(.62, .83, .62)
-		default:
+		_:
 			return Vector3(1, 1, .94)
 
 
