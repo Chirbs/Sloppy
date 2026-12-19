@@ -34,11 +34,20 @@ const FRUIT_TINT = [
 ]
 const ROWS = 4
 const COLS = 6
+const REGION_NAMES = [
+	"Старый яблоневый сад",
+	"Стеклянная теплица",
+	"Долина цитрусов",
+	"Высокогорные террасы",
+	"Осенние сады",
+	"Ночное цветение"
+]
 var rng = RandomNumberGenerator.new()
 var camera: Camera3D
 var fruit_root: Node3D
 var ui: CanvasLayer
 var fruit_slots: Array[Dictionary] = []
+var saved_remaining: Array[int] = []
 var selected_id := -1
 var score := 0
 var coins := 50
@@ -48,7 +57,14 @@ var level := 1
 var sorted_total := 0
 var size_upgrade := 0
 var quality_upgrade := 0
+var automation_level := 0
+var expansion_level := 0
+var harvest_upgrade := 0
 var fruit_scale := 1.0
+var upgrade_panel: PanelContainer
+var upgrade_buttons: Array[Button] = []
+var skin_textures: Array[Texture2D] = []
+var sun_light: DirectionalLight3D
 var score_label: Label
 var order_label: Label
 var feedback_label: Label
@@ -64,6 +80,7 @@ func _ready() -> void:
 	_load()
 	_build_world()
 	_build_ui()
+	_set_region()
 	_spawn_batch()
 	_refresh_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -89,6 +106,10 @@ func _build_world() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#b9b29e")
 	env.ambient_light_energy = 0.65
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.1
+	env.ssil_enabled = false
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.08
 	env.tonemap_white = 5.0
@@ -97,7 +118,8 @@ func _build_world() -> void:
 	ambience = WorldEnvironment.new()
 	ambience.environment = env
 	add_child(ambience)
-	var sun := DirectionalLight3D.new()
+	sun_light = DirectionalLight3D.new()
+	var sun := sun_light
 	sun.rotation_degrees = Vector3(-48, -28, 0)
 	sun.light_color = Color("#ffe2b5")
 	sun.light_energy = 1.25
@@ -152,9 +174,21 @@ func _build_world() -> void:
 			_mat("#c09a69", .87),
 			false
 		)
-	# Crates under the sorting surface and little details sell the handcrafted packing shed.
+	# Crates under the sorting surface and four painted baskets for the destination bins.
 	for x in [-5.6, 0, 5.6]:
 		_make_crate(Vector3(x, .15, 4.0), _mat("#876340", .9), 1.65)
+	for i in range(4):
+		var side_x := -6.72 if i % 2 == 0 else 6.72
+		var side_z := -2.45 if i < 2 else 2.45
+		var bin_mat := _mat(CATEGORY_COLOR[i].darkened(.38).to_html(), .82)
+		_make_crate(Vector3(side_x, 1.43, side_z), bin_mat, 1.12)
+		_make_box(
+			"painted bin badge",
+			Vector3(side_x, 2.07, side_z),
+			Vector3(.72, .12, .1),
+			_mat(CATEGORY_COLOR[i].to_html()),
+			false
+		)
 	# A hand-painted sign at the back wall.
 	_make_box(
 		"sign", Vector3(0, 5.25, -11.33), Vector3(5.7, 1.25, .12), _mat("#35443a", .85), false
@@ -281,8 +315,40 @@ func _build_ui() -> void:
 	shop.add_theme_font_size_override("font_size", 12)
 	shop.add_theme_stylebox_override("normal", _panel(Color("#26362b", .95), 10))
 	shop.add_theme_stylebox_override("hover", _panel(Color("#3a503b", .98), 10))
-	shop.pressed.connect(_upgrade)
+	shop.pressed.connect(_open_shop)
 	root.add_child(shop)
+	upgrade_panel = PanelContainer.new()
+	upgrade_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	upgrade_panel.position = Vector2(-270, -250)
+	upgrade_panel.custom_minimum_size = Vector2(540, 500)
+	upgrade_panel.add_theme_stylebox_override("panel", _panel(Color(0.055, 0.075, 0.06, .99), 20))
+	root.add_child(upgrade_panel)
+	var shop_box := VBoxContainer.new()
+	shop_box.add_theme_constant_override("separation", 10)
+	upgrade_panel.add_child(shop_box)
+	var shop_heading := Label.new()
+	shop_heading.text = "МАСТЕРСКАЯ   /   ИНВЕСТИЦИИ"
+	shop_heading.add_theme_font_size_override("font_size", 18)
+	shop_heading.add_theme_color_override("font_color", Color("#ead6ae"))
+	shop_box.add_child(shop_heading)
+	for upgrade_id in ["quality", "automation", "expansion", "harvest"]:
+		var upgrade_button := Button.new()
+		upgrade_button.custom_minimum_size.y = 78
+		upgrade_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		upgrade_button.add_theme_font_size_override("font_size", 13)
+		upgrade_button.add_theme_color_override("font_color", Color("#f0e8d6"))
+		upgrade_button.add_theme_stylebox_override("normal", _panel(Color("#25352b"), 11))
+		upgrade_button.add_theme_stylebox_override("hover", _panel(Color("#40533b"), 11))
+		upgrade_button.pressed.connect(_buy_upgrade.bind(upgrade_id))
+		shop_box.add_child(upgrade_button)
+		upgrade_buttons.append(upgrade_button)
+	var close_shop := Button.new()
+	close_shop.text = "ЗАКРЫТЬ   ·   продолжить смену"
+	close_shop.custom_minimum_size.y = 42
+	close_shop.add_theme_stylebox_override("normal", _panel(Color("#573b31"), 9))
+	close_shop.pressed.connect(func(): upgrade_panel.visible = false)
+	shop_box.add_child(close_shop)
+	upgrade_panel.visible = false
 	var order_panel := PanelContainer.new()
 	order_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	order_panel.position = Vector2(-330, 22)
@@ -355,6 +421,31 @@ func _panel(color: Color, radius: int) -> StyleBoxFlat:
 	return s
 
 
+func _set_region() -> void:
+	var index := mini(int((level - 1) / 8), REGION_NAMES.size() - 1)
+	var sky_mat := ambience.environment.sky.sky_material as ProceduralSkyMaterial
+	var skies := [
+		Color("#718b96"),
+		Color("#83a99a"),
+		Color("#96a6a1"),
+		Color("#8296a1"),
+		Color("#b68e70"),
+		Color("#424f67")
+	]
+	var horizons := [
+		Color("#d4c8a5"),
+		Color("#d3d3b0"),
+		Color("#e0d1a8"),
+		Color("#c6c5b3"),
+		Color("#d8a17d"),
+		Color("#8492ab")
+	]
+	sky_mat.sky_top_color = skies[index]
+	sky_mat.sky_horizon_color = horizons[index]
+	ambience.environment.ambient_light_color = Color("#b9b29e").lerp(horizons[index], .25)
+	sun_light.light_color = Color("#ffe2b5").lerp(horizons[index], .22)
+
+
 func _spawn_batch() -> void:
 	if is_instance_valid(fruit_root):
 		fruit_root.queue_free()
@@ -363,18 +454,29 @@ func _spawn_batch() -> void:
 	add_child(fruit_root)
 	fruit_slots.clear()
 	selected_id = -1
+	var cols := COLS + expansion_level * 2
+	var tray_count := ROWS * cols
+	var unlocked_kinds := mini(FRUIT_NAMES.size(), 5 + int((level - 1) / 5) * 2)
 	var kinds: Array[int] = []
-	for i in range(ROWS * COLS):
-		kinds.append(rng.randi_range(0, FRUIT_NAMES.size() - 1))
-	# Each wave includes a varied mix of every produce type; no rare item starves a colour bin.
-	for i in range(FRUIT_NAMES.size()):
-		kinds[i] = i
-	kinds.shuffle()
-	for i in range(ROWS * COLS):
+	if not saved_remaining.is_empty():
+		kinds = saved_remaining.duplicate()
+		tray_count = kinds.size()
+		saved_remaining.clear()
+	else:
+		for i in range(tray_count):
+			kinds.append(rng.randi_range(0, unlocked_kinds - 1))
+		# Every new crop appears in every fresh shipment.
+		for i in range(unlocked_kinds):
+			kinds[i] = i
+		kinds.shuffle()
+	for i in range(tray_count):
 		var kind: int = kinds[i % kinds.size()]
-		var col := i % COLS
-		var row := int(i / COLS)
-		var pos := Vector3((col - 2.5) * 2.04, 1.52 + sin(i * 2.3) * .07, (row - 1.5) * 1.55)
+		var col := i % cols
+		var row := int(i / cols)
+		var spacing := 12.8 / cols
+		var pos := Vector3(
+			(col - (cols - 1) * .5) * spacing, 1.72 + sin(i * 2.3) * .025, (row - 1.5) * 1.55
+		)
 		var fruit := _fruit_model(kind, pos)
 		fruit_root.add_child(fruit)
 		fruit_slots.append({"kind": kind, "node": fruit, "position": pos})
@@ -386,7 +488,9 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	root.set_meta("fruit_id", fruit_slots.size())
 	var colour: Color = FRUIT_TINT[kind]
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = colour
+	mat.albedo_color = Color.WHITE
+	mat.albedo_texture = _fruit_skin_texture(kind, colour)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mat.roughness = .28 if kind in [0, 4, 8, 9, 11] else .42
 	mat.metallic = 0.0
 	mat.subsurface_scattering_enabled = true
@@ -435,6 +539,27 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	return root
 
 
+func _fruit_skin_texture(kind: int, base: Color) -> Texture2D:
+	while skin_textures.size() <= kind:
+		skin_textures.append(null)
+	if skin_textures[kind] != null:
+		return skin_textures[kind]
+	var image := Image.create(128, 64, false, Image.FORMAT_RGBA8)
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed = 7900 + kind * 917
+	for y in range(64):
+		for x in range(128):
+			var grain := sin(x * .21 + sin(y * .13 + kind) * 2.2) * .045
+			grain += cos(y * .38 + x * .04) * .035
+			grain += local_rng.randf_range(-.09, .09)
+			if kind in [3, 4, 7] and local_rng.randf() < .06:
+				grain -= .12
+			var light := clampf(.91 + grain, .62, 1.12)
+			image.set_pixel(x, y, Color(base.r * light, base.g * light, base.b * light, 1.0))
+	skin_textures[kind] = ImageTexture.create_from_image(image)
+	return skin_textures[kind]
+
+
 func _fruit_shape_scale(kind: int) -> Vector3:
 	match kind:
 		1:
@@ -475,9 +600,20 @@ func _select_fruit(id: int) -> void:
 	for i in range(fruit_slots.size()):
 		var node: Node3D = fruit_slots[i].node
 		node.scale = Vector3.ONE * (1.11 if i == id else 1.0)
-		if i == id:
-			node.position.y += .12
+		node.position = fruit_slots[i].position + Vector3(0, .12 if i == id else 0, 0)
 	_refresh_ui()
+
+
+func _collect_fruit(index: int) -> int:
+	var node: Node3D = fruit_slots[index].node
+	fruit_slots.remove_at(index)
+	node.queue_free()
+	sorted_total += 1
+	# Collider IDs are compacted along with the array after every removal.
+	for i in range(fruit_slots.size()):
+		var hit_body: StaticBody3D = fruit_slots[i].node.get_node("Hit")
+		hit_body.set_meta("fruit_id", i)
+	return 1
 
 
 func _sort_selected(category: int) -> void:
@@ -487,33 +623,58 @@ func _sort_selected(category: int) -> void:
 	var item: Dictionary = fruit_slots[selected_id]
 	var kind: int = item.kind
 	if FRUIT_CATEGORY[kind] == category:
-		combo += 1
+		var sorted_now := 0
+		var combo_gain := _collect_fruit(selected_id)
+		sorted_now += 1
+		combo += combo_gain
 		best_combo = maxi(best_combo, combo)
-		sorted_total += 1
-		var reward := 2 + mini(combo, 12) + quality_upgrade
-		coins += reward
-		score += 10 + combo * 2
-		_show_feedback(
-			"Верно!   %s   +%d   ·   серия ×%d" % [FRUIT_NAMES[kind], reward, combo], true
+		# Powerful conveyor upgrade: a correct pick also sweeps matching nearby fruit.
+		for _sweep in range(automation_level):
+			var found := -1
+			for candidate in range(fruit_slots.size()):
+				if FRUIT_CATEGORY[fruit_slots[candidate].kind] == category:
+					found = candidate
+					break
+			if found < 0:
+				break
+			sorted_now += 1
+			combo += _collect_fruit(found)
+			best_combo = maxi(best_combo, combo)
+		var reward := (
+			ceili((2 + mini(combo, 12)) * (1.0 + quality_upgrade * .5))
+			+ sorted_now * harvest_upgrade * 18
 		)
-		var node: Node3D = item.node
-		fruit_slots.remove_at(selected_id)
-		node.queue_free()
+		coins += reward
+		score += sorted_now * (10 + combo * 2)
+		_show_feedback(
+			"Отлично!   %d плодов в ящик   +%d   ·   серия ×%d" % [sorted_now, reward, combo], true
+		)
 		selected_id = -1
 		if fruit_slots.is_empty():
 			level += 1
-			_show_feedback("Ящик полный!   Новый урожай уже на столе  ·  смена %d" % level, true)
+			coins += harvest_upgrade * 18
+			_set_region()
+			_show_feedback(
+				(
+					"Поставка закрыта!   %s   ·   смена №%d"
+					% [REGION_NAMES[mini(int((level - 1) / 8), 5)], level]
+				),
+				true
+			)
 			_spawn_batch()
 	else:
 		combo = 0
 		coins = maxi(0, coins - 1)
 		_show_feedback(
 			(
-				"Не тот цвет.   %s отправляется в ящик «%s»"
+				"Не тот ящик! %s относится к категории «%s». Серия сброшена."
 				% [FRUIT_NAMES[kind], CATEGORIES[FRUIT_CATEGORY[kind]]]
 			),
 			false
 		)
+		var rejected: Node3D = item.node
+		rejected.position = item.position
+		rejected.scale = Vector3.ONE
 		selected_id = -1
 	_refresh_ui()
 	_save()
@@ -527,31 +688,89 @@ func _show_feedback(text: String, good: bool) -> void:
 	feedback_timer = 2.6
 
 
-func _upgrade() -> void:
-	var cost := 45 + (size_upgrade + quality_upgrade) * 40
+func _open_shop() -> void:
+	upgrade_panel.visible = not upgrade_panel.visible
+	_refresh_upgrades()
+
+
+func _refresh_upgrades() -> void:
+	var costs := [
+		65 + quality_upgrade * 80,
+		140 + automation_level * 220,
+		260 + expansion_level * 380,
+		110 + harvest_upgrade * 150
+	]
+	var titles := [
+		"Премиальные перчатки  ·  Ур. %d\n+50%% монет за каждый предмет" % quality_upgrade,
+		(
+			"Умный сортировщик  ·  Ур. %d\nСам раскладывает %d дополнительных плодов за выбор"
+			% [automation_level, automation_level]
+		),
+		(
+			"Расширение стола  ·  Ур. %d\n+8 фруктов в каждой поставке — больше объём, больше награда"
+			% expansion_level
+		),
+		(
+			"Договор с питомником  ·  Ур. %d\n+%d монет бонусом за каждый заполненный заказ"
+			% [harvest_upgrade, harvest_upgrade * 18]
+		)
+	]
+	for i in range(upgrade_buttons.size()):
+		upgrade_buttons[i].text = "%s\nКупить / улучшить   ·   ◈ %d" % [titles[i], costs[i]]
+		upgrade_buttons[i].disabled = (
+			(i == 1 and automation_level >= 12) or (i == 2 and expansion_level >= 2)
+		)
+
+
+func _buy_upgrade(upgrade_id: String) -> void:
+	var cost := 0
+	match upgrade_id:
+		"quality":
+			cost = 65 + quality_upgrade * 80
+		"automation":
+			cost = 140 + automation_level * 220
+		"expansion":
+			cost = 260 + expansion_level * 380
+		"harvest":
+			cost = 110 + harvest_upgrade * 150
 	if coins < cost:
-		_show_feedback("Нужно ещё немного монет: апгрейд стоит %d" % cost, false)
+		_show_feedback("В кассе %d монет, нужно %d — продолжайте сортировку" % [coins, cost], false)
 		return
 	coins -= cost
-	quality_upgrade += 1
-	if quality_upgrade % 2 == 0:
-		size_upgrade += 1
-	_show_feedback("Новые перчатки! Серии приносят больше монет", true)
+	match upgrade_id:
+		"quality":
+			quality_upgrade += 1
+		"automation":
+			automation_level += 1
+		"expansion":
+			expansion_level += 1
+		"harvest":
+			harvest_upgrade += 1
+	_show_feedback("Апгрейд куплен! Производительность мастерской выросла.", true)
 	_save()
 	_refresh_ui()
+	_refresh_upgrades()
 
 
 func _refresh_ui() -> void:
 	if not is_instance_valid(score_label):
 		return
+	var tray_size := ROWS * (COLS + expansion_level * 2)
+	var region := REGION_NAMES[mini(int((level - 1) / 8), REGION_NAMES.size() - 1)]
 	score_label.text = (
-		"  УРОЖАЙ %d    ·    %d очков    ·    ◈ %d монет    ·    серия ×%d"
-		% [level, score, coins, combo]
+		"  %s  ·  %d очков  ·  ◈ %d монет  ·  серия ×%d" % [region, score, coins, combo]
 	)
 	order_label.text = (
-		"СМЕНА  %02d   /   ЯЩИКИ  %d/24\n\n%02d плодов   ·   лучший комбо ×%d"
-		% [level, 24 - fruit_slots.size(), fruit_slots.size(), best_combo]
+		"СМЕНА  %02d   /   ПОСТАВКА  %d%%\n\n%d плодов   ·   лучший комбо ×%d"
+		% [
+			level,
+			int((tray_size - fruit_slots.size()) * 100.0 / tray_size),
+			fruit_slots.size(),
+			best_combo
+		]
 	)
+	if upgrade_panel and upgrade_panel.visible:
+		_refresh_upgrades()
 	if is_instance_valid(card_grid):
 		for i in range(bins.size()):
 			bins[i].text = "  %s урожай" % CATEGORIES[i]
@@ -560,6 +779,9 @@ func _refresh_ui() -> void:
 func _save() -> void:
 	var f := FileAccess.open("user://orchard_shift.save", FileAccess.WRITE)
 	if f:
+		var remaining: Array[int] = []
+		for item in fruit_slots:
+			remaining.append(int(item.kind))
 		f.store_var(
 			{
 				"coins": coins,
@@ -569,7 +791,10 @@ func _save() -> void:
 				"level": level,
 				"total": sorted_total,
 				"quality": quality_upgrade,
-				"size": size_upgrade
+				"automation": automation_level,
+				"expansion": expansion_level,
+				"harvest": harvest_upgrade,
+				"remaining": remaining
 			}
 		)
 
@@ -587,4 +812,8 @@ func _load() -> void:
 		level = int(d.get("level", 1))
 		sorted_total = int(d.get("total", 0))
 		quality_upgrade = int(d.get("quality", 0))
-		size_upgrade = int(d.get("size", 0))
+		automation_level = int(d.get("automation", 0))
+		expansion_level = int(d.get("expansion", 0))
+		harvest_upgrade = int(d.get("harvest", 0))
+		for saved_kind in d.get("remaining", []):
+			saved_remaining.append(int(saved_kind))
