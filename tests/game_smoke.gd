@@ -12,6 +12,13 @@ func _run() -> void:
 	await process_frame
 	assert(game.fruit_slots.size() == 24, "A fresh orchard order should contain 24 items")
 	assert(game.camera.current, "The world camera must be active")
+	var perf_key := InputEventKey.new()
+	perf_key.keycode = KEY_F3
+	perf_key.pressed = true
+	game._unhandled_input(perf_key)
+	assert(game.perf_panel.visible, "F3 should open the performance overlay")
+	game._unhandled_input(perf_key)
+	assert(not game.perf_panel.visible, "F3 should close the performance overlay")
 	assert(
 		game.ambience.environment.sky.sky_material is PanoramaSkyMaterial,
 		"The panorama should be active"
