@@ -38,7 +38,7 @@ jobs:
           cat /tmp/godot-window.log
           /usr/bin/python3 -c 'from PIL import Image, ImageStat; im=Image.open("/tmp/orchard-frame.png").convert("RGB"); lum=ImageStat.Stat(im.convert("L")); mean=lum.mean[0]; spread=lum.stddev[0]; print("::warning title=Rendered-frame metrics::mean %.1f, deviation %.1f, image %s" % (mean,spread,im.size)); assert mean>12 and spread>10, "Rendered frame appears black or empty"'
       - name: Upload rendered reference frame
-      - uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7
         with:
           name: Orchard-Visual-Frame
           path: /tmp/orchard-frame.png
