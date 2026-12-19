@@ -4,16 +4,17 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 manifest = json.loads((root / "Packages/manifest.json").read_text(encoding="utf-8"))
 required_packages = {
-    "com.unity.render-pipelines.universal",
-    "com.unity.ugui",
+    "com.unity.render-pipelines.universal": "17.7.0",
+    "com.unity.ugui": "2.7.0",
 }
-missing = required_packages.difference(manifest.get("dependencies", {}))
-if missing:
-    raise SystemExit(f"Missing Unity packages: {sorted(missing)}")
+for package, expected in required_packages.items():
+    actual = manifest.get("dependencies", {}).get(package)
+    if actual != expected:
+        raise SystemExit(f"{package} must be pinned to {expected}; found {actual!r}")
 
 version = (root / "ProjectSettings/ProjectVersion.txt").read_text(encoding="utf-8")
-if "6000.0.58f2" not in version:
-    raise SystemExit("Project editor version is not the documented Unity 6 LTS version")
+if "6000.7.0f1" not in version:
+    raise SystemExit("Project editor version must be Unity 6.7 LTS (6000.7.0f1)")
 
 required_files = [
     "Assets/Scripts/OrchardBootstrap.cs",

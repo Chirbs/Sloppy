@@ -6,7 +6,7 @@ The new direction follows the supplied visual reference: a rich, colorful produc
 
 ## Features
 
-- Unity Editor **6000.0.58f2** and URP, with a generated playable startup scene.
+- Unity Editor **6000.7.0f1** (Unity 6.7 LTS), URP **17.7.0** and uGUI **2.7.0**, with a generated playable startup scene.
 - A 180-delivery season and endless play; persistent local save data.
 - Six upgrade paths: basket capacity, walking speed, harvest reach, irrigation payout, combine yield, and orchard expansion.
 - Procedural PBR soil and foliage textures, a bright indoor produce hall, fruit trees, sky panorama, and custom-meshed wheat.
