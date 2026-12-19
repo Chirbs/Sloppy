@@ -29,6 +29,8 @@ jobs:
             done < /tmp/godot-errors.log
             exit 1
           fi
+      - name: Exercise sorting, campaign finale, saves and upgrades
+        run: godot --headless --path . --script res://tests/game_smoke.gd
       - name: Render a desktop frame for visual regression checks
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb scrot python3-pil mesa-vulkan-drivers
