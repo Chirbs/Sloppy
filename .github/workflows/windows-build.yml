@@ -21,8 +21,12 @@ jobs:
         run: |
           set -o pipefail
           godot --headless --path . --quit-after 30 2>&1 | tee /tmp/godot-headless.log
-          if grep -E "SCRIPT ERROR|ERROR:" /tmp/godot-headless.log; then
-            echo "Godot emitted runtime errors."
+          if grep -E "SCRIPT ERROR|ERROR:" /tmp/godot-headless.log > /tmp/godot-errors.log; then
+            cat /tmp/godot-errors.log
+            while IFS= read -r line; do
+              echo "::error title=Godot runtime::$line"
+              echo "- $line" >> "$GITHUB_STEP_SUMMARY"
+            done < /tmp/godot-errors.log
             exit 1
           fi
       - name: Render a desktop frame for visual regression checks
