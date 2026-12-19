@@ -782,7 +782,7 @@ func _refresh_ui() -> void:
 	if not is_instance_valid(score_label):
 		return
 	var tray_size := ROWS * (COLS + expansion_level * 2)
-	var region := REGION_NAMES[mini(int((level - 1) / 8), REGION_NAMES.size() - 1)]
+	var region: String = REGION_NAMES[mini(int((level - 1) / 8), REGION_NAMES.size() - 1)]
 	score_label.text = (
 		"  %s  ·  %d очков  ·  ◈ %d монет  ·  серия ×%d" % [region, score, coins, combo]
 	)
