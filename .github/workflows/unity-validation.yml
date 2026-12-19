@@ -1,0 +1,15 @@
+name: Validate Unity game project
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  project-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check Unity project structure and build entrypoint
+        run: python3 Tools/validate_unity_project.py
