@@ -19,6 +19,15 @@ jobs:
         run: godot --headless --editor --path . --quit
       - name: Runtime smoke test
         run: godot --headless --path . --quit-after 8
+      - name: Render a desktop frame for visual regression checks
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb scrot
+          xvfb-run -a -s "-screen 0 1920x810x24" bash -c 'godot --path . --rendering-method gl_compatibility --resolution 1920x810 & pid=$!; sleep 6; scrot /tmp/orchard-frame.png; kill $pid || true'
+      - name: Upload rendered reference frame
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orchard-Visual-Frame
+          path: /tmp/orchard-frame.png
       - name: Export Windows x64
         run: mkdir -p build && godot --headless --path . --export-release "Windows Desktop" build/QuietShift.exe
       - uses: actions/upload-artifact@v4
