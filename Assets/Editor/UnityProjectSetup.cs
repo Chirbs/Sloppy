@@ -21,7 +21,11 @@ public static class UnityProjectSetup
 
     private static void EnsureProjectReady()
     {
-        if (EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+        {
+            EditorApplication.delayCall += EnsureProjectReady;
+            return;
+        }
         try
         {
             EnsureUniversalPipeline();
