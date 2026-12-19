@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace OrchardShift
@@ -127,7 +128,7 @@ namespace OrchardShift
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = .0017f;
             QualitySettings.antiAliasing = 4;
-            QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+            QualitySettings.shadowResolution = UnityEngine.ShadowResolution.VeryHigh;
             QualitySettings.shadowDistance = 90f;
             QualitySettings.shadowCascades = 2;
             QualitySettings.vSyncCount = 0;
@@ -181,7 +182,7 @@ namespace OrchardShift
 
         private void CreateInterface()
         {
-            var eventSystem = FindObjectOfType<EventSystem>();
+            var eventSystem = FindAnyObjectByType<EventSystem>();
             if (eventSystem == null)
             {
                 var eventObject = new GameObject("EventSystem");
