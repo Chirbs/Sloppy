@@ -4,6 +4,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 manifest = json.loads((root / "Packages/manifest.json").read_text(encoding="utf-8"))
 required_packages = {
+    "com.unity.modules.audio": "1.0.0",
     "com.unity.modules.physics": "1.0.0",
     "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.ugui": "2.7.0",
@@ -14,8 +15,8 @@ for package, expected in required_packages.items():
         raise SystemExit(f"{package} must be pinned to {expected}; found {actual!r}")
 
 version = (root / "ProjectSettings/ProjectVersion.txt").read_text(encoding="utf-8")
-if "6000.7.0f1" not in version:
-    raise SystemExit("Project editor version must be Unity 6.7 LTS (6000.7.0f1)")
+if "6000.7.1f1" not in version:
+    raise SystemExit("Project editor version must be Unity 6.7 LTS (6000.7.1f1)")
 
 required_files = [
     "Assets/Scripts/OrchardBootstrap.cs",
