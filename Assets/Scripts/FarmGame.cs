@@ -400,7 +400,7 @@ namespace OrchardShift
         private long GetUpgradeCost(int index, int level)
         {
             long start = index switch { 0 => 12, 1 => 40, 2 => 60, 3 => 100, 4 => 1500, _ => 500 };
-            long growth = index switch { 0 => 4, 1 => 5, 2 => 6, 3 => 7, 4 => 12, _ => 10 };
+            int growth = index switch { 0 => 4, 1 => 5, 2 => 6, 3 => 7, 4 => 12, _ => 10 };
             return start * Pow(growth, level);
         }
 
