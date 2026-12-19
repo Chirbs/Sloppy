@@ -16,6 +16,17 @@ func _run() -> void:
 		game.ambience.environment.sky.sky_material is PanoramaSkyMaterial,
 		"The panorama should be active"
 	)
+	var view_direction: Vector3 = -game.camera.global_transform.basis.z
+	var target_direction: Vector3 = (Vector3(0, 1.1, 0) - game.camera.global_position).normalized()
+	assert(view_direction.dot(target_direction) > .99, "The camera must face the sorting table")
+	for region_order in [1, 31, 61, 91, 121, 151]:
+		game.level = region_order
+		game._set_region()
+		assert(
+			game.ambience.environment.sky.sky_material.panorama != null,
+			"Every region needs a panorama"
+		)
+	game.level = 1
 
 	var initial_count: int = game.fruit_slots.size()
 	var first_kind: int = game.fruit_slots[0].kind
