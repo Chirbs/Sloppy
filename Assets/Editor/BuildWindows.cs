@@ -6,12 +6,12 @@ using UnityEngine;
 
 public static class BuildWindows
 {
-    [MenuItem("Orchard Shift/Build Windows x64")]
+    [MenuItem("Golden Field/Build Windows x64")]
     public static void Build()
     {
         UnityProjectSetup.PrepareProjectForBuild();
         string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-        string output = Path.GetFullPath(Path.Combine(projectRoot, "Build", "OrchardShift.exe"));
+        string output = Path.GetFullPath(Path.Combine(projectRoot, "Build", "GoldenField.exe"));
         Directory.CreateDirectory(Path.GetDirectoryName(output));
         var options = new BuildPlayerOptions
         {

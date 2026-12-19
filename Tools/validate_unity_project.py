@@ -23,12 +23,31 @@ required_files = [
     "Assets/Scripts/OrchardWorldBuilder.cs",
     "Assets/Scripts/FarmGame.cs",
     "Assets/Scripts/FirstPersonController.cs",
-    "Assets/Scripts/FruitCrop.cs",
+    "Assets/Scripts/FarmVehicle.cs",
+    "Assets/Scripts/FarmStation.cs",
     "Assets/Scripts/WheatPatch.cs",
     "Assets/Editor/UnityProjectSetup.cs",
+    "Assets/Editor/PhotorealTextureImporter.cs",
     "Assets/Editor/BuildWindows.cs",
+    "Assets/Resources/Skyboxes/wheatfield_dawn.jpg",
+    "Assets/Resources/Textures/wheat_albedo.jpg",
+    "Assets/Resources/Textures/wheat_normal.png",
+    "Assets/Resources/Textures/field_soil_albedo.jpg",
+    "Assets/Resources/Textures/field_soil_normal.png",
+    "Assets/Resources/Textures/weathered_wood_albedo.jpg",
+    "Assets/Resources/Textures/weathered_wood_normal.png",
+    "Assets/Resources/Textures/barn_concrete_albedo.jpg",
+    "Assets/Resources/Textures/barn_concrete_normal.png",
+    "Assets/Resources/Textures/galvanized_steel_albedo.jpg",
+    "Assets/Resources/Textures/galvanized_steel_normal.png",
+    "Assets/Resources/Textures/harvester_yellow_paint_albedo.jpg",
+    "Assets/Resources/Textures/harvester_yellow_paint_normal.png",
+    "Assets/Resources/Textures/farm_tire_rubber_albedo.jpg",
+    "Assets/Resources/Textures/farm_tire_rubber_normal.png",
     "BuildWindows.bat",
     "Tools/validate_csharp.py",
+    "Tools/generate_texture_normals.py",
+    "Tools/requirements-textures.txt",
 ]
 for relative in required_files:
     path = root / relative
@@ -43,4 +62,4 @@ for path in (root / "Assets").rglob("*.cs"):
     if text.count("{") != text.count("}"):
         raise SystemExit(f"Unbalanced braces: {path.relative_to(root)}")
 
-print("UNITY_PROJECT_STRUCTURE_OK: Unity 6 LTS + URP source and Windows build entrypoint present")
+print("UNITY_PROJECT_STRUCTURE_OK: Unity 6 LTS + URP wheat-harvest slice, PBR texture set, and Windows build entrypoint present")

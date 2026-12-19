@@ -8,7 +8,7 @@ namespace OrchardShift
         private void Awake()
         {
             if (FindAnyObjectByType<FarmGame>() != null) return;
-            var game = new GameObject("Orchard Shift Game Manager");
+            var game = new GameObject("Golden Field Game Manager");
             game.AddComponent<FarmGame>().StartGame();
         }
     }
