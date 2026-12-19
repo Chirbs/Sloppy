@@ -96,11 +96,9 @@ func _build_world() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#718b96")
-	sky_mat.sky_horizon_color = Color("#d4c8a5")
-	sky_mat.ground_bottom_color = Color("#303b35")
-	sky_mat.ground_horizon_color = Color("#a69c7c")
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = load("res://assets/orchard_dawn.jpg")
+	sky_mat.energy_multiplier = .82
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -423,27 +421,12 @@ func _panel(color: Color, radius: int) -> StyleBoxFlat:
 
 func _set_region() -> void:
 	var index := mini(int((level - 1) / 8), REGION_NAMES.size() - 1)
-	var sky_mat := ambience.environment.sky.sky_material as ProceduralSkyMaterial
-	var skies := [
-		Color("#718b96"),
-		Color("#83a99a"),
-		Color("#96a6a1"),
-		Color("#8296a1"),
-		Color("#b68e70"),
-		Color("#424f67")
-	]
-	var horizons := [
-		Color("#d4c8a5"),
-		Color("#d3d3b0"),
-		Color("#e0d1a8"),
-		Color("#c6c5b3"),
-		Color("#d8a17d"),
-		Color("#8492ab")
-	]
-	sky_mat.sky_top_color = skies[index]
-	sky_mat.sky_horizon_color = horizons[index]
-	ambience.environment.ambient_light_color = Color("#b9b29e").lerp(horizons[index], .25)
-	sun_light.light_color = Color("#ffe2b5").lerp(horizons[index], .22)
+	var sky_mat := ambience.environment.sky.sky_material as PanoramaSkyMaterial
+	# Keep the photo panorama while slowly shifting the warmth as the season changes.
+	var energies := [0.78, 0.88, 0.84, 0.76, 0.70, 0.58]
+	var sun_tints := ["#ffe2b5", "#f6ecc7", "#ffe8bd", "#eff0e6", "#ffc894", "#9db3d8"]
+	sky_mat.energy_multiplier = energies[index]
+	sun_light.light_color = Color(sun_tints[index])
 
 
 func _spawn_batch() -> void:
@@ -500,11 +483,54 @@ func _fruit_model(kind: int, pos: Vector3) -> Node3D:
 	shape.height = .95
 	shape.radial_segments = 24
 	shape.rings = 16
-	var body := MeshInstance3D.new()
-	body.mesh = shape
-	body.material_override = mat
-	body.scale = _fruit_shape_scale(kind)
-	root.add_child(body)
+	if kind == 9:
+		# Individual berries form a recognisable grape bunch instead of a single ball.
+		var grape_mesh := SphereMesh.new()
+		grape_mesh.radius = .25
+		grape_mesh.height = .5
+		grape_mesh.radial_segments = 18
+		grape_mesh.rings = 12
+		for offset in [
+			Vector3(0, .25, 0),
+			Vector3(-.21, .08, 0),
+			Vector3(.21, .08, 0),
+			Vector3(0, -.08, .16),
+			Vector3(-.15, -.27, .12),
+			Vector3(.15, -.27, .12),
+			Vector3(0, -.42, -.05)
+		]:
+			var grape := MeshInstance3D.new()
+			grape.mesh = grape_mesh
+			grape.material_override = mat
+			grape.position = offset
+			root.add_child(grape)
+	else:
+		var body := MeshInstance3D.new()
+		body.mesh = shape
+		body.material_override = mat
+		body.scale = _fruit_shape_scale(kind)
+		root.add_child(body)
+		if kind == 10:
+			var seed_mesh := SphereMesh.new()
+			seed_mesh.radius = .035
+			seed_mesh.height = .07
+			seed_mesh.radial_segments = 8
+			seed_mesh.rings = 5
+			var seed_material := _mat("#f2d889", .62)
+			for offset in [
+				Vector3(-.16, .19, .30),
+				Vector3(.10, .23, .31),
+				Vector3(.20, .04, .30),
+				Vector3(-.18, -.03, .31),
+				Vector3(0, -.10, .32),
+				Vector3(-.10, -.26, .27),
+				Vector3(.12, -.24, .28)
+			]:
+				var seed := MeshInstance3D.new()
+				seed.mesh = seed_mesh
+				seed.material_override = seed_material
+				seed.position = offset
+				root.add_child(seed)
 	var stemmat := _mat("#665039", .7)
 	var stemmesh := CylinderMesh.new()
 	stemmesh.top_radius = .035
