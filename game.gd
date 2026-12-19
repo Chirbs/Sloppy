@@ -34,6 +34,8 @@ const FRUIT_TINT = [
 ]
 const ROWS = 4
 const COLS = 6
+const CAMPAIGN_ORDERS = 120
+const ORDERS_PER_REGION = 20
 const REGION_NAMES = [
 	"Старый яблоневый сад",
 	"Стеклянная теплица",
@@ -49,6 +51,11 @@ var ui: CanvasLayer
 var fruit_slots: Array[Dictionary] = []
 var saved_remaining: Array[int] = []
 var selected_id := -1
+var misses_this_order := 0
+var perfect_orders := 0
+var campaign_complete := false
+var endless_mode := false
+var completion_panel: PanelContainer
 var score := 0
 var coins := 50
 var combo := 0
@@ -72,6 +79,7 @@ var card_grid: GridContainer
 var bins: Array[Button] = []
 var selected_card := -1
 var feedback_timer := 0.0
+var ambience_clock := 0.0
 var ambience: WorldEnvironment
 
 
@@ -81,15 +89,29 @@ func _ready() -> void:
 	_build_world()
 	_build_ui()
 	_set_region()
-	_spawn_batch()
+	if campaign_complete:
+		_show_completion()
+	else:
+		_spawn_batch()
 	_refresh_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _process(delta: float) -> void:
+	ambience_clock += delta
 	feedback_timer = maxf(0.0, feedback_timer - delta)
 	if feedback_timer == 0.0 and is_instance_valid(feedback_label):
 		feedback_label.text = ""
+	# Tiny low-cost idle motion keeps the display of fruit from feeling like a static menu.
+	var blend := minf(1.0, delta * 8.0)
+	for i in range(fruit_slots.size()):
+		var node: Node3D = fruit_slots[i].node
+		var base: Vector3 = fruit_slots[i].position
+		var float_y := sin(ambience_clock * 1.1 + i * .83) * .018
+		var selected_lift := .14 if i == selected_id else 0.0
+		node.position = node.position.lerp(base + Vector3(0, float_y + selected_lift, 0), blend)
+		node.scale = node.scale.lerp(Vector3.ONE * (1.1 if i == selected_id else 1.0), blend)
+		node.rotation.z = sin(ambience_clock * .7 + i) * .018
 
 
 func _build_world() -> void:
@@ -347,6 +369,37 @@ func _build_ui() -> void:
 	close_shop.pressed.connect(func(): upgrade_panel.visible = false)
 	shop_box.add_child(close_shop)
 	upgrade_panel.visible = false
+	completion_panel = PanelContainer.new()
+	completion_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	completion_panel.position = Vector2(-300, -180)
+	completion_panel.custom_minimum_size = Vector2(600, 360)
+	completion_panel.add_theme_stylebox_override(
+		"panel", _panel(Color(0.055, 0.075, 0.06, .99), 24)
+	)
+	root.add_child(completion_panel)
+	var finish_box := VBoxContainer.new()
+	finish_box.add_theme_constant_override("separation", 18)
+	completion_panel.add_child(finish_box)
+	var finish_title := Label.new()
+	finish_title.text = "СЕЗОН ЗАВЕРШЁН"
+	finish_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	finish_title.add_theme_font_size_override("font_size", 27)
+	finish_title.add_theme_color_override("font_color", Color("#f0d7a8"))
+	finish_box.add_child(finish_title)
+	var finish_copy := Label.new()
+	finish_copy.text = "120 поставок. Шесть регионов. Один невероятный урожай."
+	finish_copy.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	finish_copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	finish_copy.add_theme_font_size_override("font_size", 15)
+	finish_copy.add_theme_color_override("font_color", Color("#d3d5c5"))
+	finish_box.add_child(finish_copy)
+	var endless_button := Button.new()
+	endless_button.text = "ПРОДОЛЖИТЬ БЕЗ ОГРАНИЧЕНИЙ"
+	endless_button.custom_minimum_size.y = 58
+	endless_button.add_theme_stylebox_override("normal", _panel(Color("#405c3a"), 12))
+	endless_button.pressed.connect(_continue_endless)
+	finish_box.add_child(endless_button)
+	completion_panel.visible = false
 	var order_panel := PanelContainer.new()
 	order_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	order_panel.position = Vector2(-330, 22)
@@ -420,11 +473,19 @@ func _panel(color: Color, radius: int) -> StyleBoxFlat:
 
 
 func _set_region() -> void:
-	var index := mini(int((level - 1) / 8), REGION_NAMES.size() - 1)
+	var index := mini(int((level - 1) / ORDERS_PER_REGION), REGION_NAMES.size() - 1)
 	var sky_mat := ambience.environment.sky.sky_material as PanoramaSkyMaterial
-	# Keep the photo panorama while slowly shifting the warmth as the season changes.
+	var panoramas := [
+		"res://assets/orchard_dawn.jpg",
+		"res://assets/greenhouse_morning.jpg",
+		"res://assets/citrus_coast.jpg",
+		"res://assets/citrus_coast.jpg",
+		"res://assets/orchard_dawn.jpg",
+		"res://assets/greenhouse_morning.jpg"
+	]
 	var energies := [0.78, 0.88, 0.84, 0.76, 0.70, 0.58]
 	var sun_tints := ["#ffe2b5", "#f6ecc7", "#ffe8bd", "#eff0e6", "#ffc894", "#9db3d8"]
+	sky_mat.panorama = load(panoramas[index])
 	sky_mat.energy_multiplier = energies[index]
 	sun_light.light_color = Color(sun_tints[index])
 
@@ -677,18 +738,56 @@ func _sort_selected(category: int) -> void:
 		)
 		selected_id = -1
 		if fruit_slots.is_empty():
-			level += 1
+			if misses_this_order == 0:
+				perfect_orders += 1
+				var perfect_bonus := 25 + level * 3
+				coins += perfect_bonus
+				_show_feedback(
+					(
+						"Идеальная поставка!   +%d премии   ·   %d безошибочных заказов"
+						% [perfect_bonus, perfect_orders]
+					),
+					true
+				)
+				if perfect_orders % 10 == 0:
+					coins += 150
+					_show_feedback(
+						"Мастерская получила награду за 10 идеальных поставок: +150 ◈", true
+					)
+			else:
+				_show_feedback("Поставка закрыта. Безошибочных заказов: %d" % perfect_orders, true)
 			coins += harvest_upgrade * 18
-			_set_region()
-			_show_feedback(
-				(
-					"Поставка закрыта!   %s   ·   смена №%d"
-					% [REGION_NAMES[mini(int((level - 1) / 8), 5)], level]
-				),
-				true
-			)
-			_spawn_batch()
+			misses_this_order = 0
+			if level >= CAMPAIGN_ORDERS and not endless_mode:
+				campaign_complete = true
+				_show_completion()
+			else:
+				level += 1
+				if (level - 1) % ORDERS_PER_REGION == 0:
+					_set_region()
+					var region_bonus := 300 + int((level - 1) / ORDERS_PER_REGION) * 120
+					coins += region_bonus
+					_show_feedback(
+						(
+							"Новый регион открыт!   %s   ·   инвестиционная премия +%d ◈"
+							% [
+								REGION_NAMES[mini(int((level - 1) / ORDERS_PER_REGION), 5)],
+								region_bonus
+							]
+						),
+						true
+					)
+				elif (level - 1) % 5 == 0:
+					_show_feedback(
+						(
+							"В питомнике созрела новая культура.   Смена %d / %d"
+							% [level, CAMPAIGN_ORDERS]
+						),
+						true
+					)
+				_spawn_batch()
 	else:
+		misses_this_order += 1
 		combo = 0
 		coins = maxi(0, coins - 1)
 		_show_feedback(
@@ -712,6 +811,24 @@ func _show_feedback(text: String, good: bool) -> void:
 		"font_color", Color("#e9d5a9") if good else Color("#ed9b83")
 	)
 	feedback_timer = 2.6
+
+
+func _show_completion() -> void:
+	completion_panel.visible = true
+	upgrade_panel.visible = false
+	_refresh_ui()
+	_save()
+
+
+func _continue_endless() -> void:
+	endless_mode = true
+	campaign_complete = false
+	level = CAMPAIGN_ORDERS + 1
+	completion_panel.visible = false
+	_set_region()
+	_spawn_batch()
+	_refresh_ui()
+	_save()
 
 
 func _open_shop() -> void:
@@ -782,15 +899,22 @@ func _refresh_ui() -> void:
 	if not is_instance_valid(score_label):
 		return
 	var tray_size := ROWS * (COLS + expansion_level * 2)
-	var region: String = REGION_NAMES[mini(int((level - 1) / 8), REGION_NAMES.size() - 1)]
+	var region: String = REGION_NAMES[mini(
+		int((level - 1) / ORDERS_PER_REGION), REGION_NAMES.size() - 1
+	)]
 	score_label.text = (
 		"  %s  ·  %d очков  ·  ◈ %d монет  ·  серия ×%d" % [region, score, coins, combo]
 	)
+	var campaign_status := (
+		"∞" if endless_mode else str(mini(level, CAMPAIGN_ORDERS)) + "/" + str(CAMPAIGN_ORDERS)
+	)
 	order_label.text = (
-		"СМЕНА  %02d   /   ПОСТАВКА  %d%%\n\n%d плодов   ·   лучший комбо ×%d"
+		"СЕЗОН  %s   ·   %s\nПОСТАВКА  %d%%   ·   без ошибок: %d\n%d плодов   ·   лучший комбо ×%d"
 		% [
-			level,
+			campaign_status,
+			region,
 			int((tray_size - fruit_slots.size()) * 100.0 / tray_size),
+			perfect_orders,
 			fruit_slots.size(),
 			best_combo
 		]
@@ -820,6 +944,10 @@ func _save() -> void:
 				"automation": automation_level,
 				"expansion": expansion_level,
 				"harvest": harvest_upgrade,
+				"misses": misses_this_order,
+				"perfect": perfect_orders,
+				"campaign_complete": campaign_complete,
+				"endless": endless_mode,
 				"remaining": remaining
 			}
 		)
@@ -841,5 +969,9 @@ func _load() -> void:
 		automation_level = int(d.get("automation", 0))
 		expansion_level = int(d.get("expansion", 0))
 		harvest_upgrade = int(d.get("harvest", 0))
+		misses_this_order = int(d.get("misses", 0))
+		perfect_orders = int(d.get("perfect", 0))
+		campaign_complete = bool(d.get("campaign_complete", false))
+		endless_mode = bool(d.get("endless", false))
 		for saved_kind in d.get("remaining", []):
 			saved_remaining.append(int(saved_kind))
