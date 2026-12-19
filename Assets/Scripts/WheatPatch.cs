@@ -18,7 +18,7 @@ namespace OrchardShift
         {
             bands = fieldBands ?? Array.Empty<GameObject>();
             totalUnits = Math.Max(1, total);
-            remainingUnits = Math.Clamp(remaining, 0, totalUnits);
+            remainingUnits = Math.Max(0L, Math.Min(totalUnits, remaining));
             var collider = GetComponent<BoxCollider>();
             collider.isTrigger = true;
             RefreshBands();

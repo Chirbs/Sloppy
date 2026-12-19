@@ -281,17 +281,19 @@ namespace OrchardShift
                     break;
                 }
                 case FarmStationKind.Market:
+                {
                     if (save.cleanGrain <= 0) { SetMessage("Покупатель принимает только очищенное зерно."); return; }
                     long quantity = save.cleanGrain;
                     long payment = quantity * (1 + save.grainQuality / 25);
                     save.cleanGrain = 0;
-                    save.coins = Math.Min(save.coins + payment, long.MaxValue / 2);
+                    AddCoins(payment);
                     save.deliveries++;
                     long contractBonus = AdvanceContract(quantity);
                     SetMessage(contractBonus > 0
                         ? $"Продано {quantity:N0} зерна. Поставка по контракту! Выручка {payment:N0} + бонус {contractBonus:N0}."
                         : $"Продано {quantity:N0} зерна, качество {save.grainQuality}%. Выручка: {payment:N0} монет.");
                     break;
+                }
             }
             RefreshHud();
             SaveGame();
@@ -310,13 +312,22 @@ namespace OrchardShift
                 save.contractIndex++;
             }
             if (save.contractIndex >= ContractTargets.Length) save.contractProgress = 0;
-            save.coins = Math.Min(save.coins + bonus, long.MaxValue / 2);
+            AddCoins(bonus);
             return bonus;
+        }
+
+        private void AddCoins(long amount)
+        {
+            const long cap = long.MaxValue / 2;
+            if (amount <= 0) return;
+            save.coins = save.coins >= cap - amount ? cap : save.coins + amount;
         }
 
         private void BuyUpgrade(int index)
         {
             int level = GetUpgradeLevel(index);
+            int maxLevel = index == 5 ? 100 : 50;
+            if (level >= maxLevel) { SetMessage("Для этого улучшения достигнут максимальный уровень."); return; }
             long cost = GetUpgradeCost(index, level);
             if (save.coins < cost)
             {
@@ -416,6 +427,14 @@ namespace OrchardShift
             {
                 var loaded = JsonUtility.FromJson<FarmSave>(json);
                 if (loaded != null) save = loaded;
+                save.contractIndex = Mathf.Clamp(save.contractIndex, 0, ContractTargets.Length);
+                save.fieldLevel = Mathf.Clamp(save.fieldLevel, 0, 100);
+                save.toolLevel = Mathf.Clamp(save.toolLevel, 0, 50);
+                save.cartLevel = Mathf.Clamp(save.cartLevel, 0, 50);
+                save.thresherLevel = Mathf.Clamp(save.thresherLevel, 0, 50);
+                save.cleanerLevel = Mathf.Clamp(save.cleanerLevel, 0, 50);
+                save.tractorLevel = Mathf.Clamp(save.tractorLevel, 0, 50);
+                save.wheatRemaining = Math.Max(0L, save.wheatRemaining);
                 if (save.wheatRemaining <= 0 && save.harvestedHeads == 0) save.wheatRemaining = StarterFieldSize;
                 if (save.grainQuality <= 0) save.grainQuality = 65;
             }
