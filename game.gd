@@ -127,11 +127,11 @@ func _build_world() -> void:
 	add_child(sun)
 	camera = Camera3D.new()
 	camera.position = Vector3(0, 12, 19)
-	camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 20.0
-	camera.current = true
 	add_child(camera)
+	camera.look_at(Vector3(0, 1.1, 0), Vector3.UP)
+	camera.current = true
 	_make_box("ground", Vector3(0, -0.28, 0), Vector3(200, 0.5, 200), _mat("#6c715e", 0.95), true)
 	# Sunlit orchard backdrop: rows of distant trees, hills and a timber packing shed.
 	for i in range(9):
