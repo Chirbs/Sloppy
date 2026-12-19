@@ -2,7 +2,7 @@
 setlocal
 if "%UNITY_EDITOR%"=="" (
   echo Set UNITY_EDITOR to the path of Unity.exe, for example:
-  echo set UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.0.58f2\Editor\Unity.exe
+  echo set UNITY_EDITOR=C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor\Unity.exe
   exit /b 2
 )
 if not exist "%~dp0Build" mkdir "%~dp0Build"
