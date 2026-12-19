@@ -4,6 +4,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 manifest = json.loads((root / "Packages/manifest.json").read_text(encoding="utf-8"))
 required_packages = {
+    "com.unity.modules.physics": "1.0.0",
     "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.ugui": "2.7.0",
 }
