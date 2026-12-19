@@ -89,6 +89,9 @@ var bins: Array[Button] = []
 var selected_card := -1
 var feedback_timer := 0.0
 var ambience_clock := 0.0
+var perf_elapsed := 0.0
+var perf_panel: PanelContainer
+var perf_label: Label
 var ambience: WorldEnvironment
 
 
@@ -122,6 +125,18 @@ func _process(delta: float) -> void:
 		node.position = node.position.lerp(base + Vector3(0, float_y + selected_lift, 0), blend)
 		node.scale = node.scale.lerp(Vector3.ONE * (1.1 if i == selected_id else 1.0), blend)
 		node.rotation.z = sin(ambience_clock * .7 + i) * .018
+	if perf_panel and perf_panel.visible:
+		perf_elapsed += delta
+		if perf_elapsed >= .5:
+			perf_elapsed = 0.0
+			var fps := Engine.get_frames_per_second()
+			var frame_ms := 1000.0 / maxi(fps, 1)
+			var draws := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			var vram_mb := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+			perf_label.text = (
+				"%d FPS   ·   %.1f ms\n%d draw calls   ·   %.0f MiB GPU"
+				% [fps, frame_ms, int(draws), vram_mb]
+			)
 
 
 func _init_asset_cache() -> void:
@@ -197,7 +212,7 @@ func _build_ui() -> void:
 	score_label.add_theme_color_override("font_color", Color("#c5c6ad"))
 	headbox.add_child(score_label)
 	var instruction := Label.new()
-	instruction.text = "Коснитесь плода на столе, затем выберите ящик по цвету"
+	instruction.text = "Выберите плод → цветной ящик     ·     F3: FPS и VRAM"
 	instruction.position = Vector2(24, 126)
 	instruction.add_theme_font_size_override("font_size", 14)
 	instruction.add_theme_color_override("font_color", Color("#fff0cf"))
@@ -285,6 +300,17 @@ func _build_ui() -> void:
 	order_label.add_theme_font_size_override("font_size", 14)
 	order_label.add_theme_color_override("font_color", Color("#ead6ae"))
 	order_panel.add_child(order_label)
+	perf_panel = PanelContainer.new()
+	perf_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	perf_panel.position = Vector2(-300, 140)
+	perf_panel.custom_minimum_size = Vector2(276, 65)
+	perf_panel.add_theme_stylebox_override("panel", _panel(Color(0.055, 0.075, 0.06, .92), 12))
+	root.add_child(perf_panel)
+	perf_label = Label.new()
+	perf_label.add_theme_font_size_override("font_size", 12)
+	perf_label.add_theme_color_override("font_color", Color("#d6dfc9"))
+	perf_panel.add_child(perf_label)
+	perf_panel.visible = false
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.position.y = -150
@@ -353,9 +379,9 @@ func _set_region() -> void:
 		"res://assets/orchard_dawn.jpg",
 		"res://assets/greenhouse_morning.jpg",
 		"res://assets/citrus_coast.jpg",
-		"res://assets/citrus_coast.jpg",
-		"res://assets/orchard_dawn.jpg",
-		"res://assets/greenhouse_morning.jpg"
+		"res://assets/highland_terraces.jpg",
+		"res://assets/autumn_orchard.jpg",
+		"res://assets/night_blossom.jpg"
 	]
 	var energies := [0.78, 0.88, 0.84, 0.76, 0.70, 0.58]
 	var sun_tints := ["#ffe2b5", "#f6ecc7", "#ffe8bd", "#eff0e6", "#ffc894", "#9db3d8"]
@@ -522,6 +548,9 @@ func _fruit_shape_scale(kind: int) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		perf_panel.visible = not perf_panel.visible
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var point := get_viewport().get_mouse_position()
 		var ray_from := camera.project_ray_origin(point)
