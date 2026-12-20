@@ -28,6 +28,8 @@ namespace OrchardShift
         private Material wheatStalkMaterial;
         private Material wheatHeadMaterial;
         private Material canopyA;
+        private Material barkMaterial;
+        private Material stubbleMaterial;
         private Material canopyB;
         private Material canopyC;
         private Material roofMaterial;
@@ -113,15 +115,47 @@ namespace OrchardShift
             SetSmoothness(wheatStalkMaterial, .25f);
             SetSmoothness(wheatHeadMaterial, .3f);
 
-            canopyA = Plain(new Color(.24f, .42f, .16f), .18f);
-            canopyB = Plain(new Color(.31f, .50f, .19f), .18f);
-            canopyC = Plain(new Color(.20f, .37f, .15f), .18f);
+            canopyA = PlainWind(new Color(.24f, .42f, .16f), .18f, .5f);
+            canopyB = PlainWind(new Color(.31f, .50f, .19f), .18f, .5f);
+            canopyC = PlainWind(new Color(.20f, .37f, .15f), .18f, .5f);
+            barkMaterial = PlainWind(new Color(.34f, .26f, .17f), .2f, .12f);
+            stubbleMaterial = new Material(WindSoftShader())
+            {
+                mainTexture = GrassTexture(),
+                color = new Color(.92f, .80f, .52f)
+            };
+            stubbleMaterial.SetFloat("_AlphaClip", 1f);
+            stubbleMaterial.SetFloat("_Cutoff", .3f);
+            stubbleMaterial.EnableKeyword("_ALPHATEST_ON");
+            stubbleMaterial.SetOverrideTag("RenderType", "TransparentCutout");
+            stubbleMaterial.renderQueue = (int)RenderQueue.AlphaTest;
+            stubbleMaterial.SetFloat("_Cull", (float)CullMode.Off);
+            SetSmoothness(stubbleMaterial, .1f);
+            if (stubbleMaterial.HasProperty("_WindStrength")) stubbleMaterial.SetFloat("_WindStrength", .3f);
             roofMaterial = Plain(new Color(.48f, .16f, .13f), .4f);
             hayMaterial = Plain(new Color(.76f, .63f, .28f), .3f);
             waterMaterial = Plain(new Color(.13f, .25f, .29f), .95f);
             waterMaterial.SetFloat("_Metallic", .15f);
             hillMaterial = Plain(new Color(.33f, .40f, .26f), .05f);
             wireMaterial = Plain(new Color(.16f, .16f, .17f), .5f);
+        }
+
+        private static Shader WindSoftShader()
+        {
+            var shader = Shader.Find("Custom/WindLitSoft");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
+            return shader;
+        }
+
+        private static Material PlainWind(Color color, float smoothness, float strength)
+        {
+            var material = new Material(WindSoftShader())
+            {
+                color = color
+            };
+            SetSmoothness(material, smoothness);
+            if (material.HasProperty("_WindStrength")) material.SetFloat("_WindStrength", strength);
+            return material;
         }
 
         private static Material Plain(Color color, float smoothness)
@@ -224,15 +258,19 @@ namespace OrchardShift
             plotRoot.transform.SetParent(worldRoot, false);
             plotRoot.transform.position = new Vector3(-FieldWidth * .5f, 0f, 4f);
             var bands = new GameObject[bandsCount];
+            var standingRoots = new GameObject[bandsCount];
+            var stubbleRoots = new GameObject[bandsCount];
+            var strips = new WheatStrip[bandsCount];
             for (int bandIndex = 0; bandIndex < bandsCount; bandIndex++)
             {
                 var band = new GameObject($"Harvest strip {bandIndex + 1:00}");
                 band.transform.SetParent(plotRoot.transform, false);
                 band.transform.localPosition = new Vector3(0f, 0f, bandIndex * BandDepth);
                 bands[bandIndex] = band;
+                GameObject bed = null;
                 if (wheatAlbedo != null)
                 {
-                    var bed = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                    bed = GameObject.CreatePrimitive(PrimitiveType.Plane);
                     bed.name = "Tiled photoreal wheat base color";
                     bed.transform.SetParent(band.transform, false);
                     bed.transform.localPosition = new Vector3(FieldWidth * .5f, -.025f, BandDepth * .5f);
@@ -256,14 +294,32 @@ namespace OrchardShift
                     UnityEngine.Object.Destroy(bed.GetComponent<Collider>());
                 }
 
+                var standing = new GameObject("Standing wheat");
+                standing.transform.SetParent(band.transform, false);
                 var stalkObject = new GameObject("Wheat stems");
-                stalkObject.transform.SetParent(band.transform, false);
+                stalkObject.transform.SetParent(standing.transform, false);
                 stalkObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(false, bandIndex, StalksPerBand, FieldWidth, BandDepth);
                 stalkObject.AddComponent<MeshRenderer>().sharedMaterial = wheatStalkMaterial;
                 var headsObject = new GameObject("Wheat heads");
-                headsObject.transform.SetParent(band.transform, false);
+                headsObject.transform.SetParent(standing.transform, false);
                 headsObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(true, bandIndex, StalksPerBand, FieldWidth, BandDepth);
                 headsObject.AddComponent<MeshRenderer>().sharedMaterial = wheatHeadMaterial;
+                standingRoots[bandIndex] = standing;
+
+                var cut = new GameObject("Cut stubble");
+                cut.transform.SetParent(band.transform, false);
+                cut.AddComponent<MeshFilter>().sharedMesh = BuildStubbleMesh(bandIndex);
+                cut.AddComponent<MeshRenderer>().sharedMaterial = stubbleMaterial;
+                cut.SetActive(false);
+                stubbleRoots[bandIndex] = cut;
+
+                var strip = band.AddComponent<WheatStrip>();
+                strip.Initialize(
+                    bandIndex, FieldWidth, BandDepth, StalksPerBand,
+                    stalkObject.GetComponent<MeshFilter>(),
+                    headsObject.GetComponent<MeshFilter>(),
+                    bed != null ? bed.GetComponent<Renderer>() : null);
+                strips[bandIndex] = strip;
             }
 
             CreateFieldFence(plotRoot.transform, bandsCount, length);
@@ -273,7 +329,41 @@ namespace OrchardShift
             fieldCollider.center = new Vector3(FieldWidth * .5f, .8f, length * .5f);
             fieldCollider.size = new Vector3(FieldWidth, 2.4f, length);
             Wheat = plotRoot.AddComponent<WheatPatch>();
-            Wheat.Configure(bands, total, remaining);
+            Wheat.Configure(bands, standingRoots, stubbleRoots, strips, total, remaining, game.Save.bandStock);
+        }
+
+        /// <summary>Short cut straw left behind on a harvested strip.</summary>
+        private static Mesh BuildStubbleMesh(int band)
+        {
+            const int count = 380;
+            var vertices = new List<Vector3>(count * 4);
+            var triangles = new List<int>(count * 6);
+            var uvs = new List<Vector2>(count * 4);
+            var random = new System.Random(60419 + band);
+            for (int i = 0; i < count; i++)
+            {
+                float x = (float)random.NextDouble() * FieldWidth;
+                float z = (float)random.NextDouble() * BandDepth;
+                float yaw = (float)random.NextDouble() * Mathf.PI;
+                float ca = Mathf.Cos(yaw);
+                float sa = Mathf.Sin(yaw);
+                float height = .07f + (float)random.NextDouble() * .09f;
+                float halfWidth = .05f + (float)random.NextDouble() * .035f;
+                Vector3 right = new Vector3(ca, 0f, sa) * halfWidth;
+                Vector3 basePoint = new Vector3(x, .01f, z);
+                AddTexturedQuad(vertices, triangles, uvs,
+                    basePoint - right,
+                    basePoint + right,
+                    basePoint + right * .6f + Vector3.up * height,
+                    basePoint - right * .6f + Vector3.up * height);
+            }
+            var mesh = new Mesh { indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void CreateFieldFence(Transform plot, int bandsCount, float length)
@@ -311,7 +401,7 @@ namespace OrchardShift
             }
         }
 
-        private static Mesh BuildWheatMesh(bool heads, int band, int count, float width, float depth)
+        internal static Mesh BuildWheatMesh(bool heads, int band, int count, float width, float depth)
         {
             var vertices = new List<Vector3>(heads ? count * 20 : count * 8);
             var triangles = new List<int>(heads ? count * 30 : count * 12);
@@ -615,7 +705,7 @@ namespace OrchardShift
             trunk.transform.SetParent(tree.transform, false);
             trunk.transform.localPosition = new Vector3(0f, 1.5f, 0f);
             trunk.transform.localScale = new Vector3(.42f, 1.5f, .42f);
-            trunk.GetComponent<Renderer>().sharedMaterial = woodMaterial;
+            trunk.GetComponent<Renderer>().sharedMaterial = barkMaterial;
             UnityEngine.Object.Destroy(trunk.GetComponent<Collider>());
 
             for (int i = 0; i < 3; i++)
@@ -713,6 +803,7 @@ namespace OrchardShift
             water.transform.localScale = new Vector3(13.6f, .06f, 9.6f);
             water.GetComponent<Renderer>().sharedMaterial = waterMaterial;
             UnityEngine.Object.Destroy(water.GetComponent<Collider>());
+            water.AddComponent<WaterShimmer>();
         }
 
         private void CreateHills()
@@ -820,8 +911,8 @@ namespace OrchardShift
 
         private void CreateGrass()
         {
-            var texture = BuildGrassTexture();
-            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            var texture = GrassTexture();
+            var material = new Material(WindSoftShader());
             material.SetTexture("_BaseMap", texture);
             material.SetColor("_BaseColor", Color.white);
             material.SetFloat("_AlphaClip", 1f);
@@ -831,6 +922,7 @@ namespace OrchardShift
             material.renderQueue = (int)RenderQueue.AlphaTest;
             material.SetFloat("_Cull", (float)CullMode.Off);
             SetSmoothness(material, .12f);
+            if (material.HasProperty("_WindStrength")) material.SetFloat("_WindStrength", .55f);
 
             var random = new System.Random(20261);
             var tufts = new List<Vector3>();
@@ -894,6 +986,11 @@ namespace OrchardShift
             return false;
         }
 
+        private static Texture2D grassTextureCache;
+
+        private static Texture2D GrassTexture() =>
+            grassTextureCache != null ? grassTextureCache : (grassTextureCache = BuildGrassTexture());
+
         private static Texture2D BuildGrassTexture()
         {
             const int size = 128;
@@ -921,6 +1018,26 @@ namespace OrchardShift
                     {
                         texture.SetPixel(x, yy, color);
                         if (x + 1 < size && t < .8f) texture.SetPixel(x + 1, yy, color);
+                    }
+                }
+
+                // A share of the blades carry a small meadow blossom at the tip.
+                if (blade % 7 == 3)
+                {
+                    bool white = (blade / 7) % 2 == 0;
+                    var petal = white
+                        ? new Color32(246, 244, 230, 255)
+                        : new Color32(250, 224, 110, 255);
+                    int tipX = Mathf.RoundToInt(x0 + bend);
+                    int tipY = Mathf.Clamp(h - 2, 1, size - 2);
+                    for (int dx = -2; dx <= 2; dx++)
+                    for (int dy = -2; dy <= 2; dy++)
+                    {
+                        if (dx * dx + dy * dy > 5) continue;
+                        int px = tipX + dx;
+                        int py = tipY + dy;
+                        if (px >= 0 && px < size && py >= 0 && py < size)
+                            texture.SetPixel(px, py, petal);
                     }
                 }
             }
