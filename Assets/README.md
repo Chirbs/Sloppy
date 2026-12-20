@@ -40,3 +40,9 @@ The barn remains a procedural structure with added gables and door framing; it i
 The barn siding uses [Wooden Rough Planks](https://polyhaven.com/a/wooden_rough_planks) by Rob Tuytel; its roof uses [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron) by Dimitrios Savva and Jenelle van Heerden; the hills use [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni. These Poly Haven assets are [CC0](https://polyhaven.com/license), obtained as 1K diffuse and OpenGL normal JPEGs through the public zuujis-cc0 GitHub mirrors. Their roughness maps are not used: smoothness is a scalar. The road has a separate texture scale.
 
 This is a material pass, not a replacement for the procedural barn, trees, wheat and vehicle meshes. Runtime visuals, texture orientation, normal maps and performance have not been verified in the Unity Editor or a player build for this revision; photorealism and release readiness remain unproven. See `Assets/ART_SOURCES.md` for the external references reviewed and remaining work.
+
+## Scanned farm props
+
+Two additional CC0 Poly Haven props are placed in the yard: [Tool Cart](https://polyhaven.com/a/tool_cart) by Savva Zakharov (29,394 triangles) and [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) by Rob Tuytel (41,046 triangles per instance). The 1K glTF geometry was converted to OBJ, and diffuse/normal maps are used. Its ARM map is repacked to a linear URP mask: metallic in R, occlusion in G, inverse roughness in A. Tree stump metallic is zero per its glTF material. The barn door now uses textured wood rather than a flat color.
+
+These models are static, decorative and have no collision or LODs; their import, UVs, shading, shader variants, lighting, performance, placement and gameplay have not been verified in the Unity Editor or a built player. They do not replace the barn, vehicles, wheat or tree placeholders, and do not establish GTA V-level graphics or release readiness.

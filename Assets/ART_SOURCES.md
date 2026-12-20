@@ -23,3 +23,10 @@ All are CC0 per [Poly Haven](https://polyhaven.com/license). The original diffus
 - [madjin/awesome-cc0](https://github.com/madjin/awesome-cc0): index linking Poly Haven, the source used above. Verify each individual asset and its license.
 
 These links are references, not installed dependencies, and not all are applicable assets or compatible presets. Future work: source a realistically detailed licensed barn, vegetation, vehicles and wheat; verify orientation, LODs, materials, performance and licenses in the actual Unity project. GTA V-level visuals and a release-ready game have not been demonstrated.
+
+## Additional scanned props
+
+- [Tool Cart](https://polyhaven.com/a/tool_cart), Savva Zakharov; [1K glTF mirror](https://github.com/zuujis-cc0/polyhaven-models-furniture/tree/main/tool_cart/1k), 29,394 triangles.
+- [Tree Stump 01](https://polyhaven.com/a/tree_stump_01), Rob Tuytel; [1K glTF mirror](https://github.com/zuujis-cc0/polyhaven-models-nature-5/tree/main/tree_stump_01/1k), 41,046 triangles.
+
+Both are Poly Haven CC0. Geometry converted from glTF to OBJ and diffuse/normal maps preserved. ARM channels (AO, roughness, metallic) were repacked as a linear URP PNG (metallic R, AO G, inverse roughness A); the stump's glTF metallic factor of zero is applied. One cart and two stumps are currently decorative and non-colliding. Unity import, URP variant availability, texture orientation and real rendering remain unverified.
