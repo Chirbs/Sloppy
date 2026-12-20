@@ -431,24 +431,24 @@ namespace OrchardShift
                         float gy = height + .07f - grain * .12f;
                         float gz = z + (grain % 2 == 0 ? -.055f : .055f);
                         AddQuad(vertices, triangles,
-                            SpinY(new Vector3(gx - .08f, gy - .1f, gz), x, z, ca, sa),
-                            SpinY(new Vector3(gx + .08f, gy - .1f, gz), x, z, ca, sa),
-                            SpinY(new Vector3(gx + .06f, gy + .09f, gz), x, z, ca, sa),
-                            SpinY(new Vector3(gx - .06f, gy + .09f, gz), x, z, ca, sa));
+                            SpinY(new Vector3(gx, gy - .10f, gz), x, z, ca, sa),
+                            SpinY(new Vector3(gx + .032f, gy, gz), x, z, ca, sa),
+                            SpinY(new Vector3(gx, gy + .10f, gz), x, z, ca, sa),
+                            SpinY(new Vector3(gx - .032f, gy, gz), x, z, ca, sa));
                     }
                 }
                 else
                 {
                     AddQuad(vertices, triangles,
                         SpinY(new Vector3(x, 0f, z), x, z, ca, sa),
-                        SpinY(new Vector3(x + .08f, 0f, z), x, z, ca, sa),
-                        SpinY(new Vector3(x + lean + .025f, height, z), x, z, ca, sa),
-                        SpinY(new Vector3(x + lean - .025f, height, z), x, z, ca, sa));
+                        SpinY(new Vector3(x + .025f, 0f, z), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean + .009f, height, z), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean - .009f, height, z), x, z, ca, sa));
                     AddQuad(vertices, triangles,
                         SpinY(new Vector3(x, 0f, z), x, z, ca, sa),
-                        SpinY(new Vector3(x, 0f, z + .08f), x, z, ca, sa),
-                        SpinY(new Vector3(x + lean, height, z + .06f), x, z, ca, sa),
-                        SpinY(new Vector3(x + lean, height, z - .02f), x, z, ca, sa));
+                        SpinY(new Vector3(x, 0f, z + .025f), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean, height, z + .009f), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean, height, z - .009f), x, z, ca, sa));
                 }
             }
             var mesh = new Mesh { indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };

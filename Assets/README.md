@@ -24,3 +24,7 @@ The sound set under `Resources/Audio` is fully procedural (`Tools/generate_audio
 ## Graphics verification note
 
 The texture import metadata was corrected to request Texture2D for the material textures; the editor importer also enforces this setting. Unity must reimport the assets. Soil and wheat tiling, hay, cloud opacity, and camera SMAA were adjusted, but their appearance and performance have not been verified in Unity for this change. The user previously confirmed an earlier version entered Play Mode; this is not verification of this graphics revision or a completed release. Check the Unity Console for missing texture or skybox warnings, and test Play Mode and a player build.
+
+## Movement and visuals — latest revision
+
+Walking uses acceleration and deceleration, distance-based footsteps and reduced camera bob; both Shift keys sprint. The sickle uses a curved procedural blade and wheat meshes use narrower, tapered shapes, while keeping the existing per-stalk harvest layout. These are incremental changes, not GTA V-level assets. This revision has not been compiled or play-tested in Unity; movement feel, harvesting visuals, shader appearance, player builds and performance still need Editor and player testing.
