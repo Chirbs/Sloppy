@@ -24,6 +24,8 @@ namespace OrchardShift
         private int toolLevel;
         private float actionCooldown;
         private float stepPhase;
+        private Vector3 planarVelocity;
+        private float bobWeight;
 
         public Camera ViewCamera => viewCamera;
         public FarmGame Game => game;
@@ -58,6 +60,8 @@ namespace OrchardShift
         {
             if (vehicle == null || seat == null || character == null) return;
             activeVehicle = vehicle;
+            planarVelocity = Vector3.zero;
+            bobWeight = 0f;
             character.enabled = false;
             transform.SetParent(seat, false);
             transform.localPosition = Vector3.zero;
@@ -75,6 +79,9 @@ namespace OrchardShift
             character.enabled = true;
             activeVehicle = null;
             verticalSpeed = 0f;
+            planarVelocity = Vector3.zero;
+            bobWeight = 0f;
+            stepPhase = 0f;
             pitch = 0f;
             viewCamera.transform.localRotation = Quaternion.identity;
         }
@@ -111,18 +118,19 @@ namespace OrchardShift
             toolRoot.transform.SetParent(viewCamera != null ? viewCamera.transform : transform, false);
             toolRoot.transform.localPosition = new Vector3(.30f, -.30f, .50f);
 
-            var handle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var handle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             handle.name = "Sickle handle";
             Destroy(handle.GetComponent<Collider>());
             handle.transform.SetParent(toolRoot.transform, false);
             handle.transform.localPosition = Vector3.zero;
-            handle.transform.localRotation = Quaternion.Euler(-24f, -18f, 0f);
-            handle.transform.localScale = new Vector3(.03f, .03f, .46f);
+            handle.transform.localRotation = Quaternion.Euler(66f, -18f, 0f);
+            handle.transform.localScale = new Vector3(.035f, .23f, .035f);
             handle.GetComponent<Renderer>().sharedMaterial = handleMaterial;
 
-            bladeObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bladeObject = new GameObject("Sickle blade");
+            bladeObject.AddComponent<MeshFilter>().sharedMesh = BuildBladeMesh();
+            bladeObject.AddComponent<MeshRenderer>();
             bladeObject.name = "Sickle blade";
-            Destroy(bladeObject.GetComponent<Collider>());
             bladeObject.transform.SetParent(toolRoot.transform, false);
             bladeObject.transform.localPosition = new Vector3(-.03f, .11f, .30f);
             bladeObject.transform.localRotation = Quaternion.Euler(-58f, -40f, 0f);
@@ -131,6 +139,42 @@ namespace OrchardShift
             bladeRenderer.sharedMaterial = bladeSteel;
 
             SetToolLevel(toolLevel);
+        }
+
+        // Curved tapered strip rather than a rectangular block. Double-sided because the
+        // thin blade is seen from either side during the harvest animation.
+        private static Mesh BuildBladeMesh()
+        {
+            const int segments = 16;
+            int sideVertices = (segments + 1) * 2;
+            var vertices = new Vector3[sideVertices * 2];
+            var triangles = new int[segments * 12];
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = i / (float)segments;
+                float angle = t * 2.15f;
+                float centerY = Mathf.Sin(angle) * .65f;
+                float centerZ = (1f - Mathf.Cos(angle)) * .48f;
+                float width = .18f * (1f - t) + .005f;
+                float ny = -Mathf.Sin(angle);
+                float nz = Mathf.Cos(angle);
+                vertices[i * 2] = new Vector3(0f, centerY + ny * width, centerZ + nz * width);
+                vertices[i * 2 + 1] = new Vector3(0f, centerY - ny * width, centerZ - nz * width);
+                vertices[sideVertices + i * 2] = vertices[i * 2];
+                vertices[sideVertices + i * 2 + 1] = vertices[i * 2 + 1];
+                if (i == segments) continue;
+                int v = i * 2, k = i * 12;
+                triangles[k] = v; triangles[k + 1] = v + 2; triangles[k + 2] = v + 1;
+                triangles[k + 3] = v + 1; triangles[k + 4] = v + 2; triangles[k + 5] = v + 3;
+                triangles[k + 6] = sideVertices + v + 1; triangles[k + 7] = sideVertices + v + 2; triangles[k + 8] = sideVertices + v;
+                triangles[k + 9] = sideVertices + v + 3; triangles[k + 10] = sideVertices + v + 2; triangles[k + 11] = sideVertices + v + 1;
+            }
+            var mesh = new Mesh { name = "Curved sickle blade" };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void UpdateTool()
@@ -179,7 +223,14 @@ namespace OrchardShift
                 return;
             }
 
-            if (game.InputLocked) return;
+            if (game.InputLocked || Cursor.lockState != CursorLockMode.Locked)
+            {
+                planarVelocity = Vector3.zero;
+                bobWeight = 0f;
+                stepPhase = 0f;
+                viewCamera.transform.localPosition = new Vector3(0f, 1.62f, 0f);
+                return;
+            }
 
             float mouseX = Input.GetAxisRaw("Mouse X") * game.Sensitivity;
             float mouseY = Input.GetAxisRaw("Mouse Y") * game.Sensitivity;
@@ -189,24 +240,34 @@ namespace OrchardShift
 
             float x = Input.GetAxisRaw("Horizontal");
             float z = Input.GetAxisRaw("Vertical");
-            Vector3 planar = (transform.right * x + transform.forward * z).normalized;
-            walkPhase += planar.magnitude * Time.deltaTime * 9f;
-            viewCamera.transform.localPosition = new Vector3(0f, 1.62f + Mathf.Sin(walkPhase) * planar.magnitude * .025f, 0f);
+            Vector3 input = Vector3.ClampMagnitude(new Vector3(x, 0f, z), 1f);
+            Vector3 direction = transform.TransformDirection(input);
             float speed = baseMoveSpeed + game.SpeedUpgrade * .7f;
-            if (Input.GetKey(KeyCode.LeftShift)) speed *= 1.45f;
-            if (character.isGrounded && planar.magnitude > .1f)
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) speed *= 1.45f;
+            float acceleration = input.sqrMagnitude > .001f ? 18f : 24f;
+            planarVelocity = Vector3.MoveTowards(planarVelocity, direction * speed, acceleration * Time.deltaTime);
+            if (character.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
+            verticalSpeed += gravity * Time.deltaTime;
+            Vector3 before = transform.position;
+            character.Move((planarVelocity + Vector3.up * verticalSpeed) * Time.deltaTime);
+            Vector3 displacement = transform.position - before;
+            displacement.y = 0f;
+            float distance = displacement.magnitude;
+            bool walking = character.isGrounded && distance > .0001f;
+            float actualSpeed = Time.deltaTime > 0f ? distance / Time.deltaTime : 0f;
+            bobWeight = Mathf.MoveTowards(bobWeight, walking ? Mathf.Clamp01(actualSpeed / baseMoveSpeed) : 0f, Time.deltaTime * 5f);
+            walkPhase += distance * 3.8f;
+            viewCamera.transform.localPosition = new Vector3(0f, 1.62f + Mathf.Sin(walkPhase * 2f) * bobWeight * .012f, 0f);
+            if (walking)
             {
-                stepPhase += Time.deltaTime * (speed / 5f) * 2.2f;
-                if (stepPhase >= 1f)
+                stepPhase += distance;
+                if (stepPhase >= 2.3f)
                 {
-                    stepPhase -= 1f;
+                    stepPhase -= 2.3f;
                     game.PlayFootstep();
                 }
             }
-            else stepPhase = .6f;
-            if (character.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
-            verticalSpeed += gravity * Time.deltaTime;
-            character.Move((planar * speed + Vector3.up * verticalSpeed) * Time.deltaTime);
+            else stepPhase = 0f;
 
             if (Input.GetKeyDown(KeyCode.E))
             {
