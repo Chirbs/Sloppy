@@ -31,6 +31,7 @@ namespace OrchardShift
         private readonly GameObject pausePanel;
         private readonly GameObject victoryPanel;
         private readonly GameObject newGameButton;
+        private readonly Image reticleImage;
         private readonly List<Text> shopRows = new List<Text>(6);
         private readonly List<GameObject> shopButtons = new List<GameObject>(6);
         private readonly Text sowText;
@@ -75,8 +76,9 @@ namespace OrchardShift
             var reticleRect = reticle.GetComponent<RectTransform>();
             reticleRect.anchorMin = reticleRect.anchorMax = new Vector2(.5f, .5f);
             reticleRect.sizeDelta = new Vector2(5f, 5f);
-            reticle.GetComponent<Image>().color = new Color(1f, .92f, .72f, .9f);
-            reticle.GetComponent<Image>().raycastTarget = false;
+            reticleImage = reticle.GetComponent<Image>();
+            reticleImage.color = new Color(1f, .92f, .72f, .9f);
+            reticleImage.raycastTarget = false;
 
             Button(root, "Workshop button", "МАГАЗИН ХОЗЯЙСТВА  [U]", new Vector2(-740, -478), new Vector2(340, 50), game.ToggleWorkshop);
 
@@ -154,6 +156,12 @@ namespace OrchardShift
         }
 
         // ---------------- Public API ----------------
+
+        /// <summary>Tints the aim dot so the player can read what is under the crosshair.</summary>
+        public void SetReticleColor(Color color)
+        {
+            if (reticleImage != null) reticleImage.color = color;
+        }
 
         public void SetPrompt(string text)
         {
