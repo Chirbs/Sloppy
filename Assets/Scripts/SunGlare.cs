@@ -71,7 +71,7 @@ namespace OrchardShift
         {
             if (cam == null) cam = Camera.main;
             if (cam == null) return;
-            transform.rotation = Quaternion.LookRotation(transform.position - cam.position);
+            transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position);
         }
     }
 }
