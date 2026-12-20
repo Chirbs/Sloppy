@@ -507,7 +507,8 @@ namespace OrchardShift
             rect.sizeDelta = dimensions;
             var text = go.GetComponent<Text>();
             text.text = value;
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var uiFont = Resources.Load<Font>("Fonts/FiraSans-Medium");
+            text.font = uiFont != null ? uiFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.fontSize = size;
             text.color = color;
             text.fontStyle = style;

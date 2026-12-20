@@ -45,13 +45,13 @@ namespace OrchardShift
         private void CreateMaterials()
         {
             wheatAlbedo = Resources.Load<Texture2D>("Textures/wheat_albedo");
-            soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .96f, new Vector2(24f, 24f));
-            concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .92f, new Vector2(8f, 5f));
-            woodMaterial = Textured("Textures/weathered_wood_albedo", Color.white, .78f, Vector2.one);
-            steelMaterial = Textured("Textures/galvanized_steel_albedo", Color.white, .72f, new Vector2(2f, 2f));
-            steelMaterial.SetFloat("_Metallic", .62f);
-            yellowPaintMaterial = Textured("Textures/harvester_yellow_paint_albedo", Color.white, .62f, new Vector2(2f, 2f));
-            yellowPaintMaterial.SetFloat("_Metallic", .16f);
+            soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(24f, 24f));
+            concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .15f, new Vector2(8f, 5f));
+            woodMaterial = Textured("Textures/weathered_wood_albedo", Color.white, .22f, Vector2.one);
+            steelMaterial = Textured("Textures/galvanized_steel_albedo", Color.white, .45f, new Vector2(2f, 2f));
+            steelMaterial.SetFloat("_Metallic", .9f);
+            yellowPaintMaterial = Textured("Textures/harvester_yellow_paint_albedo", Color.white, .45f, new Vector2(2f, 2f));
+            yellowPaintMaterial.SetFloat("_Metallic", 0f);
             tireMaterial = Textured("Textures/farm_tire_rubber_albedo", Color.white, .18f, new Vector2(1f, 1f));
             glassMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             glassMaterial.SetFloat("_Surface", 1f);
@@ -73,8 +73,8 @@ namespace OrchardShift
                 color = new Color(.91f, .70f, .30f),
                 enableInstancing = true
             };
-            SetSmoothness(wheatStalkMaterial, .85f);
-            SetSmoothness(wheatHeadMaterial, .78f);
+            SetSmoothness(wheatStalkMaterial, .25f);
+            SetSmoothness(wheatHeadMaterial, .3f);
         }
 
         private static Material Textured(string resource, Color tint, float smoothness, Vector2 tiling)
@@ -91,7 +91,7 @@ namespace OrchardShift
             if (normal != null)
             {
                 material.SetTexture("_BumpMap", normal);
-                material.SetFloat("_BumpScale", .32f);
+                material.SetFloat("_BumpScale", .6f);
                 material.EnableKeyword("_NORMALMAP");
             }
             SetSmoothness(material, smoothness);
@@ -113,20 +113,21 @@ namespace OrchardShift
                 sky.SetTexture("_MainTex", panorama);
                 sky.SetFloat("_Exposure", 1f);
                 sky.SetFloat("_Mapping", 1f);
+                sky.SetFloat("_Rotation", 170f);
                 RenderSettings.skybox = sky;
             }
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(.58f, .69f, .79f);
-            RenderSettings.ambientEquatorColor = new Color(.52f, .53f, .43f);
-            RenderSettings.ambientGroundColor = new Color(.28f, .24f, .16f);
+            RenderSettings.ambientSkyColor = new Color(.55f, .62f, .70f);
+            RenderSettings.ambientEquatorColor = new Color(.80f, .74f, .62f);
+            RenderSettings.ambientGroundColor = new Color(.30f, .25f, .17f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(.70f, .70f, .61f);
+            RenderSettings.fogColor = new Color(.84f, .79f, .70f);
             RenderSettings.fogDensity = .0008f;
 
-            var sunObject = new GameObject("Warm late-afternoon sun");
+            var sunObject = new GameObject("Low golden-hour sun");
             sunObject.transform.SetParent(worldRoot, false);
-            sunObject.transform.rotation = Quaternion.Euler(32f, -28f, 0f);
+            sunObject.transform.rotation = Quaternion.Euler(11.5f, -28f, 0f);
             var sun = sunObject.AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1f, .88f, .71f);
@@ -183,10 +184,10 @@ namespace OrchardShift
                     if (wheatNormal != null)
                     {
                         bedMaterial.SetTexture("_BumpMap", wheatNormal);
-                        bedMaterial.SetFloat("_BumpScale", .2f);
+                        bedMaterial.SetFloat("_BumpScale", .7f);
                         bedMaterial.EnableKeyword("_NORMALMAP");
                     }
-                    bedMaterial.SetFloat("_Smoothness", .8f);
+                    bedMaterial.SetFloat("_Smoothness", .18f);
                     bed.GetComponent<Renderer>().sharedMaterial = bedMaterial;
                     UnityEngine.Object.Destroy(bed.GetComponent<Collider>());
                 }
@@ -221,6 +222,9 @@ namespace OrchardShift
                 float z = (float)random.NextDouble() * depth;
                 float height = .78f + (float)random.NextDouble() * .46f;
                 float lean = ((float)random.NextDouble() - .5f) * .22f;
+                float yaw = (float)random.NextDouble() * 2f * Mathf.PI;
+                float ca = Mathf.Cos(yaw);
+                float sa = Mathf.Sin(yaw);
                 if (heads)
                 {
                     for (int grain = 0; grain < 5; grain++)
@@ -228,13 +232,25 @@ namespace OrchardShift
                         float gx = x + lean * grain * .22f;
                         float gy = height + .07f - grain * .12f;
                         float gz = z + (grain % 2 == 0 ? -.055f : .055f);
-                        AddQuad(vertices, triangles, new Vector3(gx - .08f, gy - .1f, gz), new Vector3(gx + .08f, gy - .1f, gz), new Vector3(gx + .06f, gy + .09f, gz), new Vector3(gx - .06f, gy + .09f, gz));
+                        AddQuad(vertices, triangles,
+                            SpinY(new Vector3(gx - .08f, gy - .1f, gz), x, z, ca, sa),
+                            SpinY(new Vector3(gx + .08f, gy - .1f, gz), x, z, ca, sa),
+                            SpinY(new Vector3(gx + .06f, gy + .09f, gz), x, z, ca, sa),
+                            SpinY(new Vector3(gx - .06f, gy + .09f, gz), x, z, ca, sa));
                     }
                 }
                 else
                 {
-                    AddQuad(vertices, triangles, new Vector3(x, 0f, z), new Vector3(x + .08f, 0f, z), new Vector3(x + lean + .025f, height, z), new Vector3(x + lean - .025f, height, z));
-                    AddQuad(vertices, triangles, new Vector3(x, 0f, z), new Vector3(x, 0f, z + .08f), new Vector3(x + lean, height, z + .06f), new Vector3(x + lean, height, z - .02f));
+                    AddQuad(vertices, triangles,
+                        SpinY(new Vector3(x, 0f, z), x, z, ca, sa),
+                        SpinY(new Vector3(x + .08f, 0f, z), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean + .025f, height, z), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean - .025f, height, z), x, z, ca, sa));
+                    AddQuad(vertices, triangles,
+                        SpinY(new Vector3(x, 0f, z), x, z, ca, sa),
+                        SpinY(new Vector3(x, 0f, z + .08f), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean, height, z + .06f), x, z, ca, sa),
+                        SpinY(new Vector3(x + lean, height, z - .02f), x, z, ca, sa));
                 }
             }
             var mesh = new Mesh { indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -243,6 +259,13 @@ namespace OrchardShift
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        private static Vector3 SpinY(Vector3 point, float centerX, float centerZ, float cos, float sin)
+        {
+            float dx = point.x - centerX;
+            float dz = point.z - centerZ;
+            return new Vector3(centerX + dx * cos - dz * sin, point.y, centerZ + dx * sin + dz * cos);
         }
 
         private static void AddQuad(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
@@ -301,16 +324,24 @@ namespace OrchardShift
             var sign = new GameObject("Station sign");
             sign.transform.SetParent(parent, false);
             sign.transform.localPosition = new Vector3(0f, 3f, -1.7f);
-            sign.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            sign.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
+            var board = CreateBox("Sign board", new Vector3(0f, 3f, -1.63f), new Vector3(4.2f, .72f, .08f), woodMaterial, false);
+            board.transform.SetParent(parent, false);
+            for (int post = -1; post <= 1; post += 2)
+            {
+                var strut = CreateBox("Sign post", new Vector3(post * 1.35f, 1.32f, -1.63f), new Vector3(.07f, 2.64f, .07f), woodMaterial, false);
+                strut.transform.SetParent(parent, false);
+            }
             var text = sign.AddComponent<TextMesh>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var signFont = Resources.Load<Font>("Fonts/FiraSans-Bold");
+            text.font = signFont != null ? signFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.text = label.ToUpperInvariant();
             text.fontSize = 48;
             text.characterSize = .07f;
             text.anchor = TextAnchor.MiddleCenter;
             text.alignment = TextAlignment.Center;
             text.color = new Color(1f, .88f, .62f);
-            text.fontStyle = FontStyle.Bold;
+            text.fontStyle = signFont != null ? FontStyle.Normal : FontStyle.Bold;
         }
 
         private void CreateSilo(Vector3 position, float height)
