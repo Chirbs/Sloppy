@@ -6,7 +6,7 @@
 
 ## Controls
 
-- **WASD** — walk; **Shift** — sprint; mouse — look.
+- **WASD** — walk; **Shift** — sprint; mouse — look. The centre dot changes colour under the crosshair: green over cuttable wheat (amber when the sack is full), blue over a station, gold over your combine, grey over the locked one.
 - Aim at a wheat strip and press **E** (or hold it) to cut. The first hand tool yields one head per action; the sickle swings, gold flecks and a **+N** counter rise from the cut, and the strip under the crosshair thins stalk by stalk until cut stubble remains. Wheat parts around you as you walk through it.
 - Aim at a station and press **E**: intake → threshing → cleaning/sorting → sale. Threshing and cleaning also run automatically over time; **E** adds a manual burst.
 - **U** — shop (six upgrade lines: tool, cart, thresher, cleaner, combine, field); **F5** — save; **Esc** — pause menu (volume, sensitivity, save, quit, new game).

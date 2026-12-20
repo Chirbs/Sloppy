@@ -100,6 +100,12 @@ namespace OrchardShift
         private float saveTimer = 30f;
         private float nextVehicleCounter;
         private static readonly Color FloatGold = new Color(1f, .85f, .48f);
+        private static readonly Color ReticleIdle = new Color(1f, .92f, .72f, .9f);
+        private static readonly Color ReticleWheat = new Color(.55f, .95f, .45f, .95f);
+        private static readonly Color ReticleFull = new Color(1f, .62f, .30f, .95f);
+        private static readonly Color ReticleStation = new Color(.50f, .82f, 1f, .95f);
+        private static readonly Color ReticleCombine = new Color(1f, .85f, .30f, .95f);
+        private static readonly Color ReticleLocked = new Color(.62f, .64f, .60f, .85f);
 
         public void StartGame()
         {
@@ -141,6 +147,7 @@ namespace OrchardShift
                 save.playSeconds += dt;
                 AutoProcess(dt);
             }
+            RefreshReticle();
             saveTimer -= dt;
             if (saveTimer <= 0f && !titleOpen) SaveGame();
             if (audio != null) audio.Tick(dt, !InputLocked);
@@ -166,6 +173,25 @@ namespace OrchardShift
                 if (workshopOpen) ToggleWorkshop();
                 else TogglePause();
             }
+        }
+
+        /// <summary>Colours the aim dot: wheat, full sack, station, combine, locked combine.</summary>
+        private void RefreshReticle()
+        {
+            if (ui == null) return;
+            Color color = ReticleIdle;
+            var cam = player != null ? player.ViewCamera : null;
+            if (!titleOpen && cam != null
+                && Physics.Raycast(cam.transform.position, cam.transform.forward, out var hit, 6f, ~0, QueryTriggerInteraction.Collide))
+            {
+                if (hit.collider.GetComponentInParent<WheatPatch>() != null)
+                    color = save.headsInSack >= CartCapacityNow ? ReticleFull : ReticleWheat;
+                else if (hit.collider.GetComponentInParent<FarmStation>() != null)
+                    color = ReticleStation;
+                else if (hit.collider.GetComponentInParent<FarmVehicle>() != null)
+                    color = save.tractorLevel > 0 ? ReticleCombine : ReticleLocked;
+            }
+            ui.SetReticleColor(color);
         }
 
         private void AutoProcess(float dt)
