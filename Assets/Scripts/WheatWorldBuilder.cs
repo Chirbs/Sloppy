@@ -121,6 +121,19 @@ namespace OrchardShift
             };
             SetSmoothness(wheatStalkMaterial, .25f);
             SetSmoothness(wheatHeadMaterial, .3f);
+            var wheatHeadTexture = Resources.Load<Texture2D>("Textures/wheat_head_albedo");
+            if (wheatHeadTexture != null)
+            {
+                wheatHeadMaterial.mainTexture = wheatHeadTexture;
+                wheatHeadMaterial.color = Color.white;
+                wheatHeadMaterial.SetFloat("_AlphaClip", 1f);
+                wheatHeadMaterial.SetFloat("_Cutoff", .3f);
+                wheatHeadMaterial.SetFloat("_Cull", (float)CullMode.Off);
+                wheatHeadMaterial.EnableKeyword("_ALPHATEST_ON");
+                wheatHeadMaterial.SetOverrideTag("RenderType", "TransparentCutout");
+                wheatHeadMaterial.renderQueue = (int)RenderQueue.AlphaTest;
+            }
+            else Debug.LogWarning("Missing wheat head texture; using geometric fallback.");
 
             canopyA = PlainWind(new Color(.24f, .42f, .16f), .18f, .5f);
             canopyB = PlainWind(new Color(.31f, .50f, .19f), .18f, .5f);
@@ -419,6 +432,8 @@ namespace OrchardShift
         {
             var vertices = new List<Vector3>(heads ? count * 20 : count * 8);
             var triangles = new List<int>(heads ? count * 30 : count * 12);
+            bool texturedHeads = heads && Resources.Load<Texture2D>("Textures/wheat_head_albedo") != null;
+            var uvs = texturedHeads ? new List<Vector2>(count * 20) : null;
             var random = new System.Random(84019 + band);
             for (int i = 0; i < count; i++)
             {
@@ -429,7 +444,25 @@ namespace OrchardShift
                 float yaw = (float)random.NextDouble() * 2f * Mathf.PI;
                 float ca = Mathf.Cos(yaw);
                 float sa = Mathf.Sin(yaw);
-                if (heads)
+                if (texturedHeads)
+                {
+                    // Three intersecting two-sided cards. Two zero-area quads keep
+                    // WheatStrip's fixed twenty-vertices-per-stalk harvest contract.
+                    for (int card = 0; card < 5; card++)
+                    {
+                        float angle = yaw + card * Mathf.PI / 3f;
+                        float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
+                        float halfWidth = card < 3 ? .105f : 0f;
+                        float bottom = height - .28f;
+                        float top = card < 3 ? height + .06f : bottom;
+                        AddTexturedQuad(vertices, triangles, uvs,
+                            SpinY(new Vector3(x + lean * .6f - halfWidth, bottom, z), x, z, cos, sin),
+                            SpinY(new Vector3(x + lean * .6f + halfWidth, bottom, z), x, z, cos, sin),
+                            SpinY(new Vector3(x + lean + halfWidth, top, z), x, z, cos, sin),
+                            SpinY(new Vector3(x + lean - halfWidth, top, z), x, z, cos, sin));
+                    }
+                }
+                else if (heads)
                 {
                     for (int grain = 0; grain < 5; grain++)
                     {
@@ -460,6 +493,7 @@ namespace OrchardShift
             var mesh = new Mesh { indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
+            if (texturedHeads) mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;

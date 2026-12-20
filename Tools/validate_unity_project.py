@@ -61,6 +61,9 @@ required_files = [
     "Assets/Resources/Textures/worn_corrugated_iron_normal.jpg",
     "Assets/Resources/Textures/leafy_grass_albedo.jpg",
     "Assets/Resources/Textures/leafy_grass_normal.jpg",
+    "Assets/Resources/Textures/wheat_head_albedo.png",
+    "Tools/SourceArt/wheat_head_source.png",
+    "Tools/generate_wheat_head.py",
     "Assets/Resources/Textures/wheat_albedo.jpg",
     "Assets/Resources/Textures/wheat_normal.png",
     "Assets/Resources/Textures/field_soil_albedo.jpg",
@@ -123,6 +126,17 @@ for name in ("tool_cart", "tree_stump_01"):
             raise SystemExit(f"Expected an RGBA PNG mask: {texture.relative_to(root)}")
         if extension == "jpg" and not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
             raise SystemExit(f"Invalid JPEG: {texture.relative_to(root)}")
+
+# Wheat head uses RGBA, mipmapped Texture2D alpha clipping in URP.
+head = root / "Assets/Resources/Textures/wheat_head_albedo.png"
+head_meta = Path(str(head) + ".meta")
+data = head.read_bytes()
+if len(data) < 26 or not data.startswith(b"\x89PNG\r\n\x1a\n") or data[25] != 6:
+    raise SystemExit("Wheat head must be an RGBA PNG")
+meta_text = head_meta.read_text(encoding="utf-8") if head_meta.is_file() else ""
+for field in ("  textureType: 0\n", "  textureShape: 1\n", "    sRGBTexture: 1\n", "    enableMipMap: 1\n", "  alphaIsTransparency: 1\n"):
+    if field not in meta_text:
+        raise SystemExit(f"Wheat head metadata missing {field.strip()}")
 
 # Check the self-contained tree prefab's GUID references and alpha assets.
 tree_dir = root / "Assets/Resources/TreePack"

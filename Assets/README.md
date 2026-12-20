@@ -52,3 +52,9 @@ These models are static, decorative and have no collision or LODs; their import,
 Up to twelve trees near the yard use two variants from Shapespark's [low-poly exterior plants kit](https://github.com/shapespark/shapespark-assets) (CC0) through [mikemahoney218's Unity conversion](https://github.com/mikemahoney218/tree_models). FBX and prefab references were remapped to new GUIDs, and leaf alpha textures are assigned to double-sided URP cutout materials at runtime. Remaining distant trees and any failed imports use the original procedural fallback. This is an incremental change, not a photoreal or final forest; the tree has no wind animation, authored LOD, or gameplay collision.
 
 Unity 6 import, orientation, placement, leaf transparency, build shader variants, shadows and frame rate have not been tested for this revision. The repository validators check static files and C# syntax only. The barn, crop and vehicle geometry still need substantial work; no release or GTA V-quality visual claim is made.
+
+## Wheat head work in progress
+
+The wheat heads use three intersecting alpha-cutout cards with an original AI-generated wheat-ear image; the retained five-quad vertex layout preserves the existing per-stalk harvest state, with two degenerate quads per head. If the texture is unavailable, the previous geometric heads are used. The original generated image is in `Tools/SourceArt/wheat_head_source.png`, and `python3 Tools/generate_wheat_head.py` regenerates the cutout (Pillow required). It is AI-generated art, not a botanical photograph or a scanned 3D asset.
+
+`python3 Tools/test_wheat_head.py` checks reproducibility, image alpha and static layout assumptions; it does not execute the game. This revision still requires Unity compilation, Play Mode tests of harvesting/sowing and visuals, plus player-build shader variant and performance checks. It is an incremental prototype, not verified photorealism or release quality.
