@@ -1,0 +1,25 @@
+# External art and technical references
+
+This project targets a realistic wheat farm; first priority is coherent, properly scaled, real-world surfaces, followed by replacing placeholder geometry and checking a player build on target hardware. Static syntax and metadata checks are not a substitute for rendering or profiling in Unity.
+
+## New assets in this revision
+
+- Poly Haven [Wooden Rough Planks](https://polyhaven.com/a/wooden_rough_planks), Rob Tuytel; [mirror](https://github.com/zuujis-cc0/polyhaven-textures-wood-4/tree/main/wooden_rough_planks/1k).
+- Poly Haven [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron), Dimitrios Savva and Jenelle van Heerden; [mirror](https://github.com/zuujis-cc0/polyhaven-textures-metal/tree/main/worn_corrugated_iron/1k).
+- Poly Haven [Leafy Grass](https://polyhaven.com/a/leafy_grass), Charlotte Baglioni; [mirror](https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-3/tree/main/leafy_grass/1k).
+
+All are CC0 per [Poly Haven](https://polyhaven.com/license). The original diffuse and OpenGL normal 1K JPEGs were renamed `_albedo` and `_normal`; no roughness map is currently used. The previous CC0 scanned rocks are documented in both READMEs.
+
+## Requested references reviewed
+
+- `Unity-Technologies/skillsq`: repository URL returned 404; likely typo for [Unity-Technologies/skills](https://github.com/Unity-Technologies/skills). Its lighting reference emphasizes pipeline-specific settings and checking actual rendered results. There is no connected Unity Editor in this environment.
+- [adevra/unity-shader-agent-skills](https://github.com/adevra/unity-shader-agent-skills): URP shader guidance; no third-party shader copied in this pass.
+- [gamedev-skills/awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills): Unity development references; not a set of art assets.
+- [Besty0728/Unity-Skills](https://github.com/Besty0728/Unity-Skills): Editor automation; not installed or connected in this environment.
+- [tea-x-random/unity-game-skills](https://github.com/tea-x-random/unity-game-skills): art-direction guidance highlights replacing prominent placeholders and assessing the whole rendered scene; not a graphics preset.
+- [mintdotgg/free-3d-models](https://github.com/mintdotgg/free-3d-models): model catalog; actual files are hosted off GitHub and were not imported here. Check individual suitability before use.
+- [lucas-martinic/polyfork-catalog](https://github.com/lucas-martinic/polyfork-catalog): primarily low-poly catalog; not selected for the photoreal barn. Individual models have their own CC BY attribution requirements.
+- [TMHSDigital/Free-Game-Dev-Assets](https://github.com/TMHSDigital/Free-Game-Dev-Assets): resource index, not a license grant for linked assets; check each source.
+- [madjin/awesome-cc0](https://github.com/madjin/awesome-cc0): index linking Poly Haven, the source used above. Verify each individual asset and its license.
+
+These links are references, not installed dependencies, and not all are applicable assets or compatible presets. Future work: source a realistically detailed licensed barn, vegetation, vehicles and wheat; verify orientation, LODs, materials, performance and licenses in the actual Unity project. GTA V-level visuals and a release-ready game have not been demonstrated.

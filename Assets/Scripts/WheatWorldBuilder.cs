@@ -21,6 +21,8 @@ namespace OrchardShift
         private Material soilMaterial;
         private Material concreteMaterial;
         private Material woodMaterial;
+        private Material barnSidingMaterial;
+        private Material roadMaterial;
         private Material steelMaterial;
         private Material yellowPaintMaterial;
         private Material tireMaterial;
@@ -85,6 +87,8 @@ namespace OrchardShift
         {
             wheatAlbedo = Resources.Load<Texture2D>("Textures/wheat_albedo");
             soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(140f, 140f));
+            roadMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(2f, 100f));
+            barnSidingMaterial = Textured("Textures/wooden_rough_planks_albedo", Color.white, .16f, new Vector2(3f, 2f));
             concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .15f, new Vector2(8f, 5f));
             woodMaterial = Textured("Textures/weathered_wood_albedo", Color.white, .22f, Vector2.one);
             steelMaterial = Textured("Textures/galvanized_steel_albedo", Color.white, .45f, new Vector2(2f, 2f));
@@ -134,11 +138,11 @@ namespace OrchardShift
             stubbleMaterial.SetFloat("_Cull", (float)CullMode.Off);
             SetSmoothness(stubbleMaterial, .1f);
             if (stubbleMaterial.HasProperty("_WindStrength")) stubbleMaterial.SetFloat("_WindStrength", .3f);
-            roofMaterial = Plain(new Color(.48f, .16f, .13f), .4f);
+            roofMaterial = Textured("Textures/worn_corrugated_iron_albedo", Color.white, .22f, new Vector2(3f, 4f));
             hayMaterial = Textured("Textures/wheat_albedo", new Color(.86f, .80f, .60f), .18f, new Vector2(2f, 2f));
             waterMaterial = Plain(new Color(.13f, .25f, .29f), .95f);
             waterMaterial.SetFloat("_Metallic", .15f);
-            hillMaterial = Plain(new Color(.33f, .40f, .26f), .05f);
+            hillMaterial = Textured("Textures/leafy_grass_albedo", Color.white, .05f, new Vector2(8f, 4f));
             wireMaterial = Plain(new Color(.16f, .16f, .17f), .5f);
         }
 
@@ -251,7 +255,7 @@ namespace OrchardShift
             ground.transform.position = new Vector3(0f, -.04f, 80f);
             ground.transform.localScale = new Vector3(60f, 1f, 60f);
             ground.GetComponent<Renderer>().sharedMaterial = soilMaterial;
-            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 110f), new Vector3(5f, .08f, 340f), soilMaterial, false);
+            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 110f), new Vector3(5f, .08f, 340f), roadMaterial, false);
             road.transform.SetParent(worldRoot, true);
             var apron = CreateBox("Concrete work yard", new Vector3(0f, -.08f, -5f), new Vector3(40f, .16f, 24f), concreteMaterial, false);
             apron.transform.SetParent(worldRoot, true);
@@ -652,7 +656,7 @@ namespace OrchardShift
             barn.transform.SetParent(worldRoot, false);
             barn.transform.position = new Vector3(-34f, 0f, -14f);
 
-            var body = CreateBox("Barn body", Vector3.zero, new Vector3(14f, 8f, 10f), woodMaterial, false);
+            var body = CreateBox("Barn body", Vector3.zero, new Vector3(14f, 8f, 10f), barnSidingMaterial, false);
             body.transform.SetParent(barn.transform, false);
             body.transform.localPosition = new Vector3(0f, 4f, 0f);
 
@@ -681,7 +685,7 @@ namespace OrchardShift
             gableMesh.RecalculateNormals();
             gableMesh.RecalculateBounds();
             gables.AddComponent<MeshFilter>().sharedMesh = gableMesh;
-            gables.AddComponent<MeshRenderer>().sharedMaterial = woodMaterial;
+            gables.AddComponent<MeshRenderer>().sharedMaterial = barnSidingMaterial;
 
             var door = CreateBox("Barn door", Vector3.zero, new Vector3(3.6f, 4.8f, .3f), Plain(new Color(.24f, .15f, .09f), .2f), false);
             door.transform.SetParent(barn.transform, false);
