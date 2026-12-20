@@ -98,12 +98,14 @@ namespace OrchardShift
             glassMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             glassMaterial.SetOverrideTag("RenderType", "Transparent");
             glassMaterial.renderQueue = (int)RenderQueue.Transparent;
-            wheatStalkMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"))
+            Shader wheatShader = Shader.Find("Custom/WindLit");
+            if (wheatShader == null) wheatShader = Shader.Find("Universal Render Pipeline/Lit");
+            wheatStalkMaterial = new Material(wheatShader)
             {
                 color = new Color(.68f, .49f, .20f),
                 enableInstancing = true
             };
-            wheatHeadMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"))
+            wheatHeadMaterial = new Material(wheatShader)
             {
                 color = new Color(.91f, .70f, .30f),
                 enableInstancing = true
@@ -482,10 +484,11 @@ namespace OrchardShift
             machine.transform.position = new Vector3(29f, 0f, 16f);
             machine.AddComponent<Rigidbody>();
             var vehicleCollider = machine.AddComponent<BoxCollider>();
-            vehicleCollider.center = new Vector3(0f, 1.5f, .4f);
+            // Hull bottom lines up with the wheel contact plane so the body
+            // settles onto the ground with the wheels touching, not hovering.
+            vehicleCollider.center = new Vector3(0f, 1.93f, .4f);
             vehicleCollider.size = new Vector3(5.8f, 3.2f, 6.2f);
             var vehicle = machine.AddComponent<FarmVehicle>();
-            machine.SetActive(game.CombineLevel > 0);
             game.RegisterCombine(machine);
             CreateVehiclePart(machine.transform, "Main chassis", new Vector3(0f, 1.55f, 0f), new Vector3(3.1f, 1.65f, 4.2f), yellowPaintMaterial);
             CreateVehiclePart(machine.transform, "Cab roof", new Vector3(0f, 3.85f, -.72f), new Vector3(2f, .16f, 1.9f), yellowPaintMaterial);

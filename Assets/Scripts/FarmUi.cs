@@ -113,7 +113,7 @@ namespace OrchardShift
             Label(titlePanel.transform, "Big title", "ЗОЛОТОЕ ПОЛЕ", 72, new Vector2(0, 300), new Vector2(1400, 100), Gold, FontStyle.Bold, TextAnchor.MiddleCenter);
             Label(titlePanel.transform, "Subtitle", "Симулятор фермы, зернопереработки и экспорта", 24, new Vector2(0, 218), new Vector2(1400, 44), Color.white, FontStyle.Normal, TextAnchor.MiddleCenter);
             titleStats = Label(titlePanel.transform, "Save stats", "", 18, new Vector2(0, 150), new Vector2(1400, 40), new Color(1f, 1f, 1f, .8f), FontStyle.Normal, TextAnchor.MiddleCenter);
-            primaryTitle = MakeTitleButton(titlePanel.transform, "Primary", "ПРОДОЛЖИТЬ", new Vector2(0, 60), game.StartOrContinue);
+            primaryTitle = MakeTitleButton(titlePanel.transform, "Primary", "ПРОДОЛЖИТЬ", new Vector2(0, 60), game.StartOrContinue).GetComponentInChildren<Text>();
             newGameButton = MakeTitleButton(titlePanel.transform, "New game", "НОВАЯ ИГРА  (сброс прогресса)", new Vector2(0, -20), game.StartNewGame);
             MakeTitleButton(titlePanel.transform, "Quit", "ВЫХОД", new Vector2(0, -100), game.QuitGame);
             Label(titlePanel.transform, "Title controls", "WASD — движение · E — действие · U — магазин · Esc — пауза · F5 — сохранить", 17, new Vector2(0, -460), new Vector2(1400, 40), new Color(1f, 1f, 1f, .7f), FontStyle.Normal, TextAnchor.MiddleCenter);

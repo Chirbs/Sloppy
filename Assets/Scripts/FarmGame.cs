@@ -703,7 +703,7 @@ namespace OrchardShift
             var camera = cameraObject.AddComponent<Camera>();
             camera.fieldOfView = 72f;
             camera.nearClipPlane = .06f;
-            camera.farClipPlane = 420f;
+            camera.farClipPlane = 600f; // hills ring out to ~550 m and clouds to ~430 m
             camera.allowHDR = true;
             camera.allowMSAA = true;
             cameraObject.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
