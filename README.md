@@ -43,3 +43,9 @@ The texture import metadata was corrected to request Texture2D for the material 
 ## Movement and visuals — latest revision
 
 Walking uses acceleration and deceleration, distance-based footsteps and reduced camera bob; both Shift keys sprint. The sickle uses a curved procedural blade and wheat meshes use narrower, tapered shapes, while keeping the existing per-stalk harvest layout. These are incremental changes, not GTA V-level assets. This revision has not been compiled or play-tested in Unity; movement feel, harvesting visuals, shader appearance, player builds and performance still need Editor and player testing.
+
+## Scanned environment assets
+
+Two CC0 Poly Haven scans, Rock 07 (Jenelle van Heerden) and Rock 09 (Jenelle van Heerden), are used for a small set of non-colliding scenery rocks. Sources: https://polyhaven.com/a/rock_07 and https://polyhaven.com/a/rock_09; CC0 terms: https://polyhaven.com/license. The 1K glTF models and diffuse/OpenGL normal maps were obtained from the public [Poly Haven mirror](https://github.com/zuujis-cc0/polyhaven-models-nature-5), and the geometry was converted to OBJ; runtime URP materials use those two maps, not the original packed roughness map. Rock 07 has 14,844 triangles and Rock 09 has 12,416 triangles per instance.
+
+The barn remains a procedural structure with added gables and door framing; it is not a downloaded photoreal building. This change has not been checked in Unity: OBJ import, normals, UVs, visual scale, performance, collision, and Windows builds still need verification. These incremental changes do not achieve GTA V-level graphics.
