@@ -66,7 +66,7 @@ namespace OrchardShift
 
             var objective = Panel(root, "Objective", new Vector2(-24, -24), new Vector2(440, 118), new Color(.06f, .075f, .055f, .88f), TextAnchor.UpperRight);
             contractText = Label(objective.transform, "Current grain contract", "", 16, new Vector2(-12, -14), new Vector2(410, 34), Gold, FontStyle.Bold, TextAnchor.UpperRight);
-            Label(objective.transform, "Process objective", "Срезать → приёмка → обмолот → очистка → рынок", 14, new Vector2(-12, -54), new Vector2(410, 50), Color.white, FontStyle.Normal, TextAnchor.UpperRight);
+            Label(objective.transform, "Process objective", "Срезать → зерновоз → обработка → продажа", 14, new Vector2(-12, -54), new Vector2(410, 50), Color.white, FontStyle.Normal, TextAnchor.UpperRight);
 
             var promptPanel = Panel(root, "Action prompt", new Vector2(0, -60), new Vector2(860, 56), new Color(.06f, .075f, .055f, .84f), TextAnchor.MiddleCenter);
             promptText = Label(promptPanel.transform, "Action text", "", 16, new Vector2(0, -4), new Vector2(820, 46), Color.white, FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -215,7 +215,7 @@ namespace OrchardShift
                 hudText.text =
                     $"Монеты: {save.coins:N0} ₽   ·   время: {FormatTime(save.playSeconds)}\n" +
                     $"Поле: {game.WheatRemaining:N0} колосьев   ·   собрано всего: {save.harvestedHeads:N0}\n" +
-                    $"{carryLine}   ·   на приёмке: {save.unthreshedHeads:N0}\n" +
+                    $"{carryLine}   ·   в зерновозе: {save.unthreshedHeads:N0}\n" +
                     $"Сырое: {save.dirtyGrain:N0}   ·   чистое: {save.cleanGrain:N0} (класс {save.grainQuality}%)   ·   молотилка {game.ThreshPerSecond:N0}/с · очистка {game.CleanPerSecond:N0}/с";
             }
             if (contractText != null)

@@ -40,3 +40,7 @@ Only a small number of trees close to the yard use it. Leaf materials are recrea
 ## Original wheat head artwork
 
 The wheat ear cutout in `Assets/Resources/Textures/wheat_head_albedo.png` was generated from `Tools/SourceArt/wheat_head_source.png`, an original AI-generated image made for this project, not a photograph or a third-party scan. `Tools/generate_wheat_head.py` keys the black background and produces the reproducible RGBA asset. Heads use intersecting cards with alpha clipping and wind, preserving the per-stalk vertex layout; they are not fully modeled 3D wheat. Texture appearance, import and shader variants remain unverified in Unity and a player build.
+
+## Tractor with grain cart
+
+* **Tractor with grain cart**, by Kayque Rotondo, from [Agribusiness & Agriculture 3D Props](https://github.com/kayquer/agribusiness-agriculture-3d-props), [source GLB](https://github.com/kayquer/agribusiness-agriculture-3d-props/blob/main/models/tractor_with_grain_cart.glb), [CC0 1.0](https://github.com/kayquer/agribusiness-agriculture-3d-props/blob/main/LICENSE). Low-poly, 2,406 triangles. Source retained in `Tools/SourceArt/tractor_with_grain_cart.glb`. `Tools/convert_grain_cart.py` converts to an OBJ with a deliberately lossy, per-triangle atlas that approximates original vertex colours and source textures. Parked service point only; no transport animation or driving. Unity rendering/import and placement are unverified.

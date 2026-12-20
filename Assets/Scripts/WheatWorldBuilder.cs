@@ -264,11 +264,11 @@ namespace OrchardShift
         private void CreateGroundAndAccessRoad()
         {
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Cultivated earth — continuous ground";
+            ground.name = "Meadow — continuous ground";
             ground.transform.SetParent(worldRoot, false);
             ground.transform.position = new Vector3(0f, -.04f, 80f);
             ground.transform.localScale = new Vector3(60f, 1f, 60f);
-            ground.GetComponent<Renderer>().sharedMaterial = soilMaterial;
+            ground.GetComponent<Renderer>().sharedMaterial = Textured("Textures/leafy_grass_albedo", Color.white, .05f, new Vector2(140f, 140f));
             var road = CreateBox("Farm access road", new Vector3(27f, .01f, 110f), new Vector3(5f, .08f, 340f), roadMaterial, false);
             road.transform.SetParent(worldRoot, true);
             var apron = CreateBox("Concrete work yard", new Vector3(0f, -.08f, -5f), new Vector3(40f, .16f, 24f), concreteMaterial, false);
@@ -516,60 +516,38 @@ namespace OrchardShift
 
         // ------------------------------------------------------------------ yard & machines
 
+        // One parked grain cart replaces the four prototype processing boxes.
+        // Processing remains an abstract off-site service in FarmGame.
         private void CreateProcessingYard()
         {
-            CreateStation("Приём урожая", FarmStationKind.Intake, new Vector3(-15f, 0f, -3f), woodMaterial);
-            CreateStation("Обмолот", FarmStationKind.Thresher, new Vector3(-8f, 0f, -3f), yellowPaintMaterial);
-            CreateStation("Очистка и сортировка", FarmStationKind.Cleaner, new Vector3(8f, 0f, -3f), steelMaterial);
-            CreateStation("Зерновой рынок", FarmStationKind.Market, new Vector3(15f, 0f, -3f), concreteMaterial);
-            CreateSilo(new Vector3(-19f, 0f, -9f), 7f);
-            CreateSilo(new Vector3(19f, 0f, -9f), 9f);
-        }
+            var prefab = Resources.Load<GameObject>("Models/grain_cart");
+            var albedo = Resources.Load<Texture2D>("Textures/grain_cart_albedo");
+            if (prefab != null && albedo != null)
+            {
+                var cart = UnityEngine.Object.Instantiate(prefab, worldRoot, false);
+                cart.name = "Tractor and grain cart (parked)";
+                cart.transform.position = new Vector3(-2.3f, 0f, -13.2f);
+                cart.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                var material = Textured("Textures/grain_cart_albedo", Color.white, .16f, Vector2.one);
+                foreach (var renderer in cart.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = material;
+            }
+            else Debug.LogWarning("Missing grain cart model or texture; service point remains available.");
 
-        private void CreateStation(string label, FarmStationKind kind, Vector3 position, Material finish)
-        {
-            var root = new GameObject(label);
+            var root = new GameObject("Grain cart service point");
             root.transform.SetParent(worldRoot, false);
-            root.transform.position = position;
+            root.transform.position = new Vector3(0f, 0f, -10.7f);
             var collider = root.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, 1f, 0f);
-            collider.size = new Vector3(3.8f, 2.8f, 3.8f);
-            root.AddComponent<FarmStation>().Configure(kind, label);
-
-            var body = CreateBox("Machine housing", Vector3.zero, new Vector3(3f, 1.55f, 2.65f), finish, false);
-            body.transform.SetParent(root.transform, false);
-            body.transform.localPosition = new Vector3(0f, .9f, 0f);
-            var hopper = CreateBox("Feed hopper", Vector3.zero, new Vector3(2.2f, .65f, 1.8f), steelMaterial, false);
-            hopper.transform.SetParent(root.transform, false);
-            hopper.transform.localPosition = new Vector3(0f, 2f, 0f);
-            var belt = CreateBox("Short grain conveyor", Vector3.zero, new Vector3(1.2f, .16f, 3.6f), steelMaterial, false);
-            belt.transform.SetParent(root.transform, false);
-            belt.transform.localPosition = new Vector3(0f, .22f, 1.4f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                wheel.name = "Conveyor drum";
-                wheel.transform.SetParent(root.transform, false);
-                wheel.transform.localPosition = new Vector3(side * 1.62f, .65f, 0f);
-                wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                wheel.transform.localScale = new Vector3(.52f, .2f, .52f);
-                wheel.GetComponent<Renderer>().sharedMaterial = steelMaterial;
-                UnityEngine.Object.Destroy(wheel.GetComponent<Collider>());
-                var spin = wheel.AddComponent<SpinBehavior>();
-                spin.localAxis = Vector3.up;
-                spin.degreesPerSecond = 140f + (side + 1) * 30f;
-            }
-            if (kind == FarmStationKind.Intake)
-            {
-                var zone = new GameObject("Grain unload zone");
-                zone.transform.SetParent(root.transform, false);
-                zone.transform.localPosition = new Vector3(0f, 1.3f, 3.6f);
-                var zoneCollider = zone.AddComponent<BoxCollider>();
-                zoneCollider.isTrigger = true;
-                zoneCollider.size = new Vector3(7f, 3f, 6f);
-                zone.AddComponent<UnloadZone>();
-            }
-            CreateSign(root.transform, label);
+            collider.center = new Vector3(0f, 1.15f, 0f);
+            collider.size = new Vector3(10.5f, 2.3f, 1.4f);
+            root.AddComponent<FarmStation>().Configure(FarmStationKind.Intake, "Зерновоз");
+            var zone = new GameObject("Grain cart combine unload zone");
+            zone.transform.SetParent(root.transform, false);
+            zone.transform.localPosition = new Vector3(0f, .4f, 3.6f);
+            var zoneCollider = zone.AddComponent<BoxCollider>();
+            zoneCollider.isTrigger = true;
+            zoneCollider.size = new Vector3(7f, .7f, 6f);
+            zone.AddComponent<UnloadZone>();
+            CreateSign(root.transform, "Зерновоз [E]");
         }
 
         private void CreateSign(Transform parent, string label)
@@ -595,24 +573,6 @@ namespace OrchardShift
             text.alignment = TextAlignment.Center;
             text.color = new Color(1f, .88f, .62f);
             text.fontStyle = signFont != null ? FontStyle.Normal : FontStyle.Bold;
-        }
-
-        private void CreateSilo(Vector3 position, float height)
-        {
-            var silo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            silo.name = "Galvanized grain silo";
-            silo.transform.SetParent(worldRoot, false);
-            silo.transform.position = position + Vector3.up * (height * .5f);
-            silo.transform.localScale = new Vector3(3.5f, height * .5f, 3.5f);
-            silo.GetComponent<Renderer>().sharedMaterial = steelMaterial;
-            UnityEngine.Object.Destroy(silo.GetComponent<Collider>());
-            var roof = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            roof.name = "Silo roof";
-            roof.transform.SetParent(worldRoot, false);
-            roof.transform.position = position + Vector3.up * (height + .25f);
-            roof.transform.localScale = new Vector3(3.8f, .28f, 3.8f);
-            roof.GetComponent<Renderer>().sharedMaterial = yellowPaintMaterial;
-            UnityEngine.Object.Destroy(roof.GetComponent<Collider>());
         }
 
         private void CreateCombineHarvester()

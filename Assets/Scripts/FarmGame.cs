@@ -240,7 +240,7 @@ namespace OrchardShift
             if (camera == null || player == null || InputLocked) return;
             if (!Physics.Raycast(camera.transform.position, camera.transform.forward, out var hit, 6f, ~0, QueryTriggerInteraction.Collide))
             {
-                if (!held) SetMessage("Наведите прицел на колосья или рабочую станцию.");
+                if (!held) SetMessage("Наведите прицел на колосья или зерновоз.");
                 return;
             }
             var patch = hit.collider.GetComponentInParent<WheatPatch>();
@@ -280,7 +280,7 @@ namespace OrchardShift
             long available = capacity - save.headsInSack;
             if (available <= 0)
             {
-                string full = $"Мешок полон ({capacity:N0}). Отнесите колосья на приёмку [E].";
+                string full = $"Мешок полон ({capacity:N0}). Отнесите колосья к зерновозу [E].";
                 if (!string.Equals(currentMessage, full, StringComparison.Ordinal)) SetMessage(full);
                 return;
             }
@@ -308,8 +308,8 @@ namespace OrchardShift
             long available = capacity - save.headsInSack;
             if (available <= 0)
             {
-                if (!string.Equals(currentMessage, "Бункер полон — разгрузитесь на приёмке.", StringComparison.Ordinal))
-                    SetMessage("Бункер полон — разгрузитесь на приёмке.");
+                if (!string.Equals(currentMessage, "Бункер полон — разгрузитесь у зерновоза.", StringComparison.Ordinal))
+                    SetMessage("Бункер полон — разгрузитесь у зерновоза.");
                 return;
             }
             long harvested = patch.Harvest(Math.Min(available, requested), point);
@@ -349,18 +349,27 @@ namespace OrchardShift
 
         private void UseStation(FarmStationKind kind)
         {
+            // The parked cart is the single service point. Repeated interactions
+            // deposit, sell ready grain, or advance processing while the existing
+            // automatic processing and save data continue to work unchanged.
+            if (kind == FarmStationKind.Intake && save.headsInSack <= 0)
+            {
+                if (save.cleanGrain > 0) kind = FarmStationKind.Market;
+                else if (save.dirtyGrain > 0) kind = FarmStationKind.Cleaner;
+                else if (save.unthreshedHeads > 0) kind = FarmStationKind.Thresher;
+            }
             switch (kind)
             {
                 case FarmStationKind.Intake:
                     if (save.headsInSack <= 0) { SetMessage("Мешок пуст. Сначала соберите пшеницу."); return; }
                     save.unthreshedHeads += save.headsInSack;
                     audio?.Play("deposit");
-                    SetMessage($"Сдано на приёмку: {save.headsInSack:N0} колосьев. Молотилка работает автоматически.");
+                    SetMessage($"Загружено в зерновоз: {save.headsInSack:N0} колосьев. Обработка партии идёт автоматически.");
                     save.headsInSack = 0;
                     break;
                 case FarmStationKind.Thresher:
                 {
-                    if (save.unthreshedHeads <= 0) { SetMessage("На приёмке нет колосьев для обмолота."); return; }
+                    if (save.unthreshedHeads <= 0) { SetMessage("В зерновозе нет колосьев для обмолота."); return; }
                     long burst = Math.Min(save.unthreshedHeads, ThreshPerSecond * 10L);
                     save.unthreshedHeads -= burst;
                     save.dirtyGrain += burst;
@@ -370,7 +379,7 @@ namespace OrchardShift
                 }
                 case FarmStationKind.Cleaner:
                 {
-                    if (save.dirtyGrain <= 0) { SetMessage("Сначала обмолотите колосья на молотилке."); return; }
+                    if (save.dirtyGrain <= 0) { SetMessage("Сначала загрузите и обмолотите колосья."); return; }
                     long burst = Math.Min(save.dirtyGrain, CleanPerSecond * 10L);
                     save.dirtyGrain -= burst;
                     save.grainQuality = GameBalance.QualityFor(save.cleanerLevel);
@@ -703,9 +712,9 @@ namespace OrchardShift
         private string IdleHint()
         {
             if (wheat != null && wheat.Harvested) return "Поле убрано. Откройте магазин [U] и засейте — новый урожай даёт деньги.";
-            if (save.headsInSack > 0 && save.headsInSack >= CartCapacityNow) return "Мешок полон — отнесите на приёмку [E].";
-            if (save.unthreshedHeads > 0 && save.dirtyGrain > 0) return "Зерно идёт по конвейеру — можно нести на рынок [E].";
-            if (save.cleanGrain > 0) return "Чистое зерно ждёт покупателя — рынок [E].";
+            if (save.headsInSack > 0 && save.headsInSack >= CartCapacityNow) return "Мешок полон — отнесите к зерновозу [E].";
+            if (save.unthreshedHeads > 0 && save.dirtyGrain > 0) return "Партия обрабатывается — используйте зерновоз [E].";
+            if (save.cleanGrain > 0) return "Чистое зерно готово к продаже через зерновоз [E].";
             return "Наведите прицел на пшеницу и нажмите E.";
         }
 
