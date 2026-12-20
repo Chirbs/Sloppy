@@ -27,6 +27,7 @@ namespace OrchardShift
         public int fieldLevel;
         public int deliveries;
         // v2 fields
+        public long[] bandStock;
         public long totalSold;
         public long totalEarned;
         public float playSeconds;
@@ -96,6 +97,9 @@ namespace OrchardShift
         private string currentMessage = "";
         private float volume = 1f;
         private float sensitivity = 1.8f;
+        private float saveTimer = 30f;
+        private float nextVehicleCounter;
+        private static readonly Color FloatGold = new Color(1f, .85f, .48f);
 
         public void StartGame()
         {
@@ -120,11 +124,18 @@ namespace OrchardShift
         {
             if (!started) return;
             float dt = Time.deltaTime;
+
+            // Let the wheat part around whoever is walking (or riding) through it.
+            if (player != null && player.ViewCamera != null)
+                Shader.SetGlobalVector("_GoldenFieldPlayerPos", player.ViewCamera.position);
+
             if (!titleOpen && !pauseOpen && !victoryOpen)
             {
                 save.playSeconds += dt;
                 AutoProcess(dt);
             }
+            saveTimer -= dt;
+            if (saveTimer <= 0f && !titleOpen) SaveGame();
             if (audio != null) audio.Tick(dt, !InputLocked);
 
             hudTimer -= dt;
@@ -189,16 +200,30 @@ namespace OrchardShift
 
         // ---------------- Player / world interaction ----------------
 
-        public void Interact(Camera camera)
+        public void Interact(Camera camera) => Interact(camera, false);
+
+        public void Interact(Camera camera, bool held)
         {
             if (camera == null || player == null || InputLocked) return;
             if (!Physics.Raycast(camera.transform.position, camera.transform.forward, out var hit, 6f, ~0, QueryTriggerInteraction.Collide))
             {
-                SetMessage("Наведите прицел на колосья или рабочую станцию.");
+                if (!held) SetMessage("Наведите прицел на колосья или рабочую станцию.");
                 return;
             }
             var patch = hit.collider.GetComponentInParent<WheatPatch>();
-            if (patch != null) { HarvestField(patch); return; }
+            if (patch != null)
+            {
+                // The field collider is a big box, so aim with the ray itself:
+                // intersect the stalk-height plane to learn which strip is under
+                // the crosshair (clamped for near-horizontal looks).
+                Vector3 origin = camera.transform.position;
+                Vector3 direction = camera.transform.forward;
+                float aimDistance = direction.y < -.015f ? (.8f - origin.y) / direction.y : 14f;
+                aimDistance = Mathf.Clamp(aimDistance, 2f, 50f);
+                HarvestField(patch, origin + direction * aimDistance, held);
+                return;
+            }
+            if (held) return; // holding E only cuts wheat; stations and the combine act on the press
             var station = hit.collider.GetComponentInParent<FarmStation>();
             if (station != null) { UseStation(station.Kind); return; }
             var vehicle = hit.collider.GetComponentInParent<FarmVehicle>();
@@ -216,31 +241,34 @@ namespace OrchardShift
             SetMessage("Наведитесь на поле, приёмный бункер или комбайн.");
         }
 
-        private void HarvestField(WheatPatch patch)
+        private void HarvestField(WheatPatch patch, Vector3 point, bool held)
         {
             long capacity = CartCapacityNow;
             long available = capacity - save.headsInSack;
             if (available <= 0)
             {
-                SetMessage($"Мешок полон ({capacity:N0}). Отнесите колосья на приёмку [E].");
+                string full = $"Мешок полон ({capacity:N0}). Отнесите колосья на приёмку [E].";
+                if (!string.Equals(currentMessage, full, StringComparison.Ordinal)) SetMessage(full);
                 return;
             }
-            long harvested = patch.Harvest(Math.Min(available, ToolYieldNow));
+            long harvested = patch.Harvest(Math.Min(available, ToolYieldNow), point);
             if (harvested <= 0)
             {
-                SetMessage(patch.Harvested ? "Поле убрано. Засейте новое в магазине [U]." : "Не удалось срезать колосья.");
+                if (!held)
+                    SetMessage(patch.Harvested ? "Поле убрано. Засейте новое в магазине [U]." : "Не удалось срезать колосья.");
                 return;
             }
             save.wheatRemaining = patch.Remaining;
             save.headsInSack += harvested;
             save.harvestedHeads += harvested;
             audio?.Play("harvest");
-            SetMessage($"Срезано {harvested:N0} колосьев. В мешке {save.headsInSack:N0}/{capacity:N0}.");
+            player?.SwingTool();
+            FarmFx.FloatText(point + Vector3.up * .5f, $"+{harvested:N0}", FloatGold);
             RefreshHud();
-            SaveGame();
+            saveTimer = Mathf.Min(saveTimer, 5f);
         }
 
-        public void HarvestFromVehicle(WheatPatch patch, long requested)
+        public void HarvestFromVehicle(WheatPatch patch, long requested, Vector3 point)
         {
             if (patch == null || save.tractorLevel <= 0) return;
             long capacity = CombineBunkerNow;
@@ -251,12 +279,18 @@ namespace OrchardShift
                     SetMessage("Бункер полон — разгрузитесь на приёмке.");
                 return;
             }
-            long harvested = patch.Harvest(Math.Min(available, requested));
+            long harvested = patch.Harvest(Math.Min(available, requested), point);
             if (harvested <= 0) return;
             save.wheatRemaining = patch.Remaining;
             save.headsInSack += harvested;
             save.harvestedHeads += harvested;
             hudTimer = 0f;
+            saveTimer = Mathf.Min(saveTimer, 5f);
+            if (Time.time >= nextVehicleCounter)
+            {
+                nextVehicleCounter = Time.time + .5f;
+                FarmFx.FloatText(point + Vector3.up * 1.2f, $"+{harvested:N0}", FloatGold);
+            }
         }
 
         /// <summary>Called from the vehicle while it sits in the intake unload zone.</summary>
@@ -454,7 +488,10 @@ namespace OrchardShift
             save.coins -= cost;
             switch (index)
             {
-                case 0: save.toolLevel++; break;
+                case 0:
+                    save.toolLevel++;
+                    player?.SetToolLevel(save.toolLevel);
+                    break;
                 case 1: save.cartLevel++; break;
                 case 2: save.thresherLevel++; break;
                 case 3: save.cleanerLevel++; break;
@@ -508,6 +545,11 @@ namespace OrchardShift
             if (wheat != null) wheat.Restore(missing);
             save.wheatRemaining = Math.Min(GameBalance.StarterUnits * (1L + save.fieldLevel), save.wheatRemaining + missing);
             audio?.Play("sow");
+            float fieldLength = 20f * (1 + save.fieldLevel) * 4.5f;
+            for (int i = 0; i < 3; i++)
+                FarmFx.Burst(
+                    new Vector3(UnityEngine.Random.Range(-20f, 20f), 1.1f, UnityEngine.Random.Range(6f, 4f + fieldLength)),
+                    new Color(.62f, .50f, .30f), 9, 2.6f, .045f, .7f, Vector3.up * 2.2f);
             SetMessage($"Посеяно {missing:N0} колосьев за {cost:N0} ₽. Жатва ждёт!");
             RefreshHud();
             SaveGame();
@@ -634,8 +676,17 @@ namespace OrchardShift
 
         public void SaveGame()
         {
+            if (wheat != null) save.bandStock = wheat.GetBandStock();
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(save));
             PlayerPrefs.Save();
+            saveTimer = 30f;
+        }
+
+        private void OnApplicationQuit() => SaveGame();
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) SaveGame();
         }
 
         private void LoadSave()
@@ -684,6 +735,8 @@ namespace OrchardShift
             vignette.intensity.Override(.08f);
             vignette.smoothness.Override(.5f);
             QualitySettings.antiAliasing = 4;
+            var motesObject = new GameObject("Golden dust motes");
+            motesObject.AddComponent<AmbientMotes>().Initialize(55);
         }
 
         private void CreatePlayer()
@@ -709,6 +762,7 @@ namespace OrchardShift
             cameraObject.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
             player = go.AddComponent<FirstPersonController>();
             player.Initialize(this, camera);
+            player.SetToolLevel(save.toolLevel);
             cameraObject.AddComponent<AudioListener>();
         }
     }

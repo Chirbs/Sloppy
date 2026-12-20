@@ -7,13 +7,13 @@
 ## Controls
 
 - **WASD** — walk; **Shift** — sprint; mouse — look.
-- Aim at a wheat strip and press **E** to cut. The first hand tool yields one head per action.
+- Aim at a wheat strip and press **E** (or hold it) to cut. The first hand tool yields one head per action; the sickle swings, gold flecks and a **+N** counter rise from the cut, and the strip under the crosshair thins stalk by stalk until cut stubble remains. Wheat parts around you as you walk through it.
 - Aim at a station and press **E**: intake → threshing → cleaning/sorting → sale. Threshing and cleaning also run automatically over time; **E** adds a manual burst.
 - **U** — shop (six upgrade lines: tool, cart, thresher, cleaner, combine, field); **F5** — save; **Esc** — pause menu (volume, sensitivity, save, quit, new game).
 - After purchasing the combine, aim at it and press **E** to enter. Drive with **WASD**, turn with the mouse, and press **E** to exit. Crossing wheat cuts it into the combine's bunker; pull the nose into the zone in front of the intake station to unload.
 - When the field is empty, **ПОСЕВ** in the HUD re-sows it for half a coin per missing head.
 
-The starter plot is 20 harvest strips holding one million virtual units, growing to 80 strips with expansions; performance stays independent of the simulated amount of wheat because no per-grain GameObjects exist. Six supply contracts lead to a victory screen, after which the free market continues endlessly. Inventory is shown as named totals, not grid slots. Saves are keyed `WheatHarvest.Save.v2` (older saves migrate).
+The starter plot is 20 harvest strips holding one million virtual units, growing to 80 strips with expansions; performance stays independent of the simulated amount of wheat because no per-grain GameObjects exist. Six supply contracts lead to a victory screen, after which the free market continues endlessly. Inventory is shown as named totals, not grid slots. Saves are keyed `WheatHarvest.Save.v2` (older saves migrate, per-strip field state included) and autosave every 30 seconds, shortly after cuts, and on quit.
 
 ## Windows build
 

@@ -18,6 +18,7 @@ namespace OrchardShift
         private float harvestFraction;
         private bool inUnloadZone;
         private float mouseYaw;
+        private float nextChaff;
 
         public bool IsOccupied => driver != null;
 
@@ -132,7 +133,19 @@ namespace OrchardShift
             long take = (long)harvestFraction;
             if (take <= 0) return;
             harvestFraction -= take;
-            game.HarvestFromVehicle(patch, take);
+            game.HarvestFromVehicle(patch, take, transform.position + transform.forward * 3.4f);
+            EmitChaff();
+        }
+
+        /// <summary>Straw dust kicked up by the spinning header while it cuts.</summary>
+        private void EmitChaff()
+        {
+            if (Time.time < nextChaff) return;
+            nextChaff = Time.time + .12f;
+            FarmFx.Burst(
+                transform.position + transform.forward * 3.4f + Vector3.up * .9f,
+                new Color(.88f, .76f, .50f), 5, 1.5f, .045f, .55f,
+                Vector3.up * 1.4f);
         }
     }
 }
