@@ -36,6 +36,12 @@ required_files = [
     "Assets/Resources/Textures/rock_07_normal.jpg",
     "Assets/Resources/Textures/rock_09_albedo.jpg",
     "Assets/Resources/Textures/rock_09_normal.jpg",
+    "Assets/Resources/Textures/wooden_rough_planks_albedo.jpg",
+    "Assets/Resources/Textures/wooden_rough_planks_normal.jpg",
+    "Assets/Resources/Textures/worn_corrugated_iron_albedo.jpg",
+    "Assets/Resources/Textures/worn_corrugated_iron_normal.jpg",
+    "Assets/Resources/Textures/leafy_grass_albedo.jpg",
+    "Assets/Resources/Textures/leafy_grass_normal.jpg",
     "Assets/Resources/Textures/wheat_albedo.jpg",
     "Assets/Resources/Textures/wheat_normal.png",
     "Assets/Resources/Textures/field_soil_albedo.jpg",
@@ -66,6 +72,20 @@ for folder in ("Textures", "Skyboxes"):
         text = path.read_text(encoding="utf-8")
         if "  textureShape: 1\n" not in text:
             raise SystemExit(f"Expected Texture2D textureShape: 1 in {path.relative_to(root)}")
+
+# Photo maps used by the world need matching import settings and readable source files.
+for name in ("wooden_rough_planks", "worn_corrugated_iron", "leafy_grass"):
+    for kind, texture_type, srgb in (("albedo", 0, 1), ("normal", 1, 0)):
+        path = root / "Assets/Resources/Textures" / f"{name}_{kind}.jpg"
+        meta = Path(str(path) + ".meta")
+        if not meta.is_file():
+            raise SystemExit(f"Missing texture metadata: {meta.relative_to(root)}")
+        text = meta.read_text(encoding="utf-8")
+        if f"  textureType: {texture_type}\n" not in text or f"    sRGBTexture: {srgb}\n" not in text:
+            raise SystemExit(f"Incorrect texture import settings: {meta.relative_to(root)}")
+        data = path.read_bytes()
+        if not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
+            raise SystemExit(f"Invalid JPEG: {path.relative_to(root)}")
 
 # Catch truncated source files without pretending to replace a Unity compiler.
 for path in (root / "Assets").rglob("*.cs"):
