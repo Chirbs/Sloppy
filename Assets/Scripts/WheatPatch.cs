@@ -45,6 +45,22 @@ namespace OrchardShift
             RefreshBands();
         }
 
+        /// <summary>Re-plants missing units without changing the field total.</summary>
+        public void Restore(long units)
+        {
+            if (units <= 0) return;
+            remainingUnits = Math.Min(totalUnits, remainingUnits + units);
+            RefreshBands();
+        }
+
+        public void SetTotal(long total, long remaining)
+        {
+            totalUnits = Math.Max(1, total);
+            remainingUnits = Math.Max(0L, Math.Min(totalUnits, remaining));
+            UpdateFootprint();
+            RefreshBands();
+        }
+
         public void SetVisible(bool value)
         {
             remainingUnits = value ? totalUnits : 0;
@@ -53,8 +69,9 @@ namespace OrchardShift
 
         private void UpdateFootprint()
         {
-            float areaScale = Mathf.Sqrt(totalUnits / 1000000f);
-            transform.localScale = new Vector3(areaScale, 1f, areaScale);
+            // The builder sizes the plot physically (band count grows with the field);
+            // the patch itself always stays at unit scale.
+            transform.localScale = Vector3.one;
         }
 
         private void RefreshBands()

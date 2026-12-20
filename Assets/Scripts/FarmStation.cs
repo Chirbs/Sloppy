@@ -15,4 +15,9 @@ namespace OrchardShift
             DisplayName = displayName;
         }
     }
+
+    /// <summary>Trigger volume where the combine auto-unloads its bunker.</summary>
+    public sealed class UnloadZone : MonoBehaviour
+    {
+    }
 }

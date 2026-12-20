@@ -8,11 +8,15 @@ namespace OrchardShift
     public sealed class WheatWorldBuilder
     {
         private const float FieldWidth = 45f;
-        private const float FieldLength = 90f;
-        private const int FieldBands = 20;
+        private const float BandDepth = 4.5f;
+        private const int BandsPerLevel = 20;
+        private const int MaxBands = 80;
+        private const int StalksPerBand = 1500;
+
         private readonly FarmGame game;
-        private readonly int expansion;
+        private int expansion;
         private Transform worldRoot;
+        private GameObject plotRoot;
         private Texture2D wheatAlbedo;
         private Material soilMaterial;
         private Material concreteMaterial;
@@ -23,6 +27,14 @@ namespace OrchardShift
         private Material glassMaterial;
         private Material wheatStalkMaterial;
         private Material wheatHeadMaterial;
+        private Material canopyA;
+        private Material canopyB;
+        private Material canopyC;
+        private Material roofMaterial;
+        private Material hayMaterial;
+        private Material waterMaterial;
+        private Material hillMaterial;
+        private Material wireMaterial;
         public WheatPatch Wheat { get; private set; }
 
         public WheatWorldBuilder(FarmGame owner, int expansionLevel)
@@ -37,10 +49,33 @@ namespace OrchardShift
             CreateMaterials();
             CreateLightingAndHorizon();
             CreateGroundAndAccessRoad();
-            CreateWheatField();
+            long total = GameBalance.StarterUnits * (1L + expansion);
+            CreateWheatField(total, Math.Max(0L, Math.Min(total, game.WheatRemaining)));
             CreateProcessingYard();
             CreateCombineHarvester();
+            CreateBarn();
+            CreateTrees();
+            CreateHayAndCrates();
+            CreatePowerLines();
+            CreatePond();
+            CreateHills();
+            CreateClouds();
+            CreateGrass();
         }
+
+        /// <summary>Rebuilds the field with more strips after a field expansion purchase.</summary>
+        public void RebuildField(int fieldLevel, long total, long remaining)
+        {
+            expansion = fieldLevel;
+            if (plotRoot != null)
+            {
+                plotRoot.SetActive(false);
+                UnityEngine.Object.Destroy(plotRoot);
+            }
+            CreateWheatField(total, remaining);
+        }
+
+        // ------------------------------------------------------------------ materials
 
         private void CreateMaterials()
         {
@@ -75,6 +110,26 @@ namespace OrchardShift
             };
             SetSmoothness(wheatStalkMaterial, .25f);
             SetSmoothness(wheatHeadMaterial, .3f);
+
+            canopyA = Plain(new Color(.24f, .42f, .16f), .18f);
+            canopyB = Plain(new Color(.31f, .50f, .19f), .18f);
+            canopyC = Plain(new Color(.20f, .37f, .15f), .18f);
+            roofMaterial = Plain(new Color(.48f, .16f, .13f), .4f);
+            hayMaterial = Plain(new Color(.76f, .63f, .28f), .3f);
+            waterMaterial = Plain(new Color(.13f, .25f, .29f), .95f);
+            waterMaterial.SetFloat("_Metallic", .15f);
+            hillMaterial = Plain(new Color(.33f, .40f, .26f), .05f);
+            wireMaterial = Plain(new Color(.16f, .16f, .17f), .5f);
+        }
+
+        private static Material Plain(Color color, float smoothness)
+        {
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"))
+            {
+                color = color
+            };
+            SetSmoothness(material, smoothness);
+            return material;
         }
 
         private static Material Textured(string resource, Color tint, float smoothness, Vector2 tiling)
@@ -103,6 +158,8 @@ namespace OrchardShift
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", value);
         }
 
+        // ------------------------------------------------------------------ sky & light
+
         private void CreateLightingAndHorizon()
         {
             var panorama = Resources.Load<Texture2D>("Skyboxes/wheatfield_dawn");
@@ -123,7 +180,7 @@ namespace OrchardShift
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(.84f, .79f, .70f);
-            RenderSettings.fogDensity = .0008f;
+            RenderSettings.fogDensity = .0011f;
 
             var sunObject = new GameObject("Low golden-hour sun");
             sunObject.transform.SetParent(worldRoot, false);
@@ -139,40 +196,45 @@ namespace OrchardShift
             QualitySettings.shadowCascades = 4;
         }
 
+        // ------------------------------------------------------------------ ground
+
         private void CreateGroundAndAccessRoad()
         {
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Cultivated earth — continuous ground";
             ground.transform.SetParent(worldRoot, false);
-            ground.transform.position = new Vector3(0f, -.04f, 18f);
-            ground.transform.localScale = new Vector3(28f, 1f, 28f);
+            ground.transform.position = new Vector3(0f, -.04f, 80f);
+            ground.transform.localScale = new Vector3(60f, 1f, 60f);
             ground.GetComponent<Renderer>().sharedMaterial = soilMaterial;
-            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 40f), new Vector3(5f, .08f, 120f), soilMaterial, false);
+            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 110f), new Vector3(5f, .08f, 340f), soilMaterial, false);
             road.transform.SetParent(worldRoot, true);
             var apron = CreateBox("Concrete work yard", new Vector3(0f, -.08f, -5f), new Vector3(40f, .16f, 24f), concreteMaterial, false);
             apron.transform.SetParent(worldRoot, true);
         }
 
-        private void CreateWheatField()
+        // ------------------------------------------------------------------ field
+
+        private void CreateWheatField(long total, long remaining)
         {
-            const float bandDepth = FieldLength / FieldBands;
-            var plot = new GameObject("Starter field — one million harvest units");
-            plot.transform.SetParent(worldRoot, false);
-            plot.transform.position = new Vector3(-FieldWidth * .5f, 0f, 4f);
-            var bands = new GameObject[FieldBands];
-            for (int bandIndex = 0; bandIndex < FieldBands; bandIndex++)
+            int bandsCount = Mathf.Min(MaxBands, BandsPerLevel * (1 + expansion));
+            float length = bandsCount * BandDepth;
+            plotRoot = new GameObject($"Wheat field — {total:N0} units");
+            plotRoot.transform.SetParent(worldRoot, false);
+            plotRoot.transform.position = new Vector3(-FieldWidth * .5f, 0f, 4f);
+            var bands = new GameObject[bandsCount];
+            for (int bandIndex = 0; bandIndex < bandsCount; bandIndex++)
             {
                 var band = new GameObject($"Harvest strip {bandIndex + 1:00}");
-                band.transform.SetParent(plot.transform, false);
-                band.transform.localPosition = new Vector3(0f, 0f, bandIndex * bandDepth);
+                band.transform.SetParent(plotRoot.transform, false);
+                band.transform.localPosition = new Vector3(0f, 0f, bandIndex * BandDepth);
                 bands[bandIndex] = band;
                 if (wheatAlbedo != null)
                 {
                     var bed = GameObject.CreatePrimitive(PrimitiveType.Plane);
                     bed.name = "Tiled photoreal wheat base color";
                     bed.transform.SetParent(band.transform, false);
-                    bed.transform.localPosition = new Vector3(FieldWidth * .5f, -.025f, bandDepth * .5f);
-                    bed.transform.localScale = new Vector3(FieldWidth * .1f, 1f, bandDepth * .1f);
+                    bed.transform.localPosition = new Vector3(FieldWidth * .5f, -.025f, BandDepth * .5f);
+                    bed.transform.localScale = new Vector3(FieldWidth * .1f, 1f, BandDepth * .1f);
                     var bedMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"))
                     {
                         mainTexture = wheatAlbedo,
@@ -192,23 +254,59 @@ namespace OrchardShift
                     UnityEngine.Object.Destroy(bed.GetComponent<Collider>());
                 }
 
-                const int stalksPerBand = 1500;
                 var stalkObject = new GameObject("Wheat stems");
                 stalkObject.transform.SetParent(band.transform, false);
-                stalkObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(false, bandIndex, stalksPerBand, FieldWidth, bandDepth);
+                stalkObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(false, bandIndex, StalksPerBand, FieldWidth, BandDepth);
                 stalkObject.AddComponent<MeshRenderer>().sharedMaterial = wheatStalkMaterial;
                 var headsObject = new GameObject("Wheat heads");
                 headsObject.transform.SetParent(band.transform, false);
-                headsObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(true, bandIndex, stalksPerBand, FieldWidth, bandDepth);
+                headsObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(true, bandIndex, StalksPerBand, FieldWidth, BandDepth);
                 headsObject.AddComponent<MeshRenderer>().sharedMaterial = wheatHeadMaterial;
             }
 
-            var fieldCollider = plot.AddComponent<BoxCollider>();
+            CreateFieldFence(plotRoot.transform, bandsCount, length);
+
+            var fieldCollider = plotRoot.AddComponent<BoxCollider>();
             fieldCollider.isTrigger = true;
-            fieldCollider.center = new Vector3(FieldWidth * .5f, .8f, FieldLength * .5f);
-            fieldCollider.size = new Vector3(FieldWidth, 2.4f, FieldLength);
-            Wheat = plot.AddComponent<WheatPatch>();
-            Wheat.Configure(bands, 1000000L * (1L + expansion), game.WheatRemaining);
+            fieldCollider.center = new Vector3(FieldWidth * .5f, .8f, length * .5f);
+            fieldCollider.size = new Vector3(FieldWidth, 2.4f, length);
+            Wheat = plotRoot.AddComponent<WheatPatch>();
+            Wheat.Configure(bands, total, remaining);
+        }
+
+        private void CreateFieldFence(Transform plot, int bandsCount, float length)
+        {
+            var fence = new GameObject("Field fence");
+            fence.transform.SetParent(plot, false);
+            int posts = bandsCount + 1;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side < 0 ? -.8f : FieldWidth + .8f;
+                for (int i = 0; i < posts; i++)
+                {
+                    var post = CreateBox("Fence post", Vector3.zero, new Vector3(.14f, 1.05f, .14f), woodMaterial, false);
+                    post.transform.SetParent(fence.transform, false);
+                    post.transform.localPosition = new Vector3(x, .5f, i * BandDepth);
+                }
+                for (int rail = 0; rail < 2; rail++)
+                {
+                    var beam = CreateBox("Fence rail", Vector3.zero, new Vector3(.08f, .1f, length), woodMaterial, false);
+                    beam.transform.SetParent(fence.transform, false);
+                    beam.transform.localPosition = new Vector3(x, .48f + rail * .44f, length * .5f);
+                }
+            }
+            for (int rail = 0; rail < 2; rail++)
+            {
+                var endBeam = CreateBox("Fence end rail", Vector3.zero, new Vector3(FieldWidth + 1.7f, .1f, .08f), woodMaterial, false);
+                endBeam.transform.SetParent(fence.transform, false);
+                endBeam.transform.localPosition = new Vector3(FieldWidth * .5f, .48f + rail * .44f, length + .8f);
+            }
+            for (int corner = 0; corner < 2; corner++)
+            {
+                var post = CreateBox("Fence corner post", Vector3.zero, new Vector3(.16f, 1.15f, .16f), woodMaterial, false);
+                post.transform.SetParent(fence.transform, false);
+                post.transform.localPosition = new Vector3(corner == 0 ? -.8f : FieldWidth + .8f, .55f, length + .8f);
+            }
         }
 
         private static Mesh BuildWheatMesh(bool heads, int band, int count, float width, float depth)
@@ -276,6 +374,8 @@ namespace OrchardShift
             triangles.Add(start); triangles.Add(start + 3); triangles.Add(start + 2);
         }
 
+        // ------------------------------------------------------------------ yard & machines
+
         private void CreateProcessingYard()
         {
             CreateStation("Приём урожая", FarmStationKind.Intake, new Vector3(-15f, 0f, -3f), woodMaterial);
@@ -315,6 +415,19 @@ namespace OrchardShift
                 wheel.transform.localScale = new Vector3(.52f, .2f, .52f);
                 wheel.GetComponent<Renderer>().sharedMaterial = steelMaterial;
                 UnityEngine.Object.Destroy(wheel.GetComponent<Collider>());
+                var spin = wheel.AddComponent<SpinBehavior>();
+                spin.localAxis = Vector3.up;
+                spin.degreesPerSecond = 140f + (side + 1) * 30f;
+            }
+            if (kind == FarmStationKind.Intake)
+            {
+                var zone = new GameObject("Grain unload zone");
+                zone.transform.SetParent(root.transform, false);
+                zone.transform.localPosition = new Vector3(0f, 1.3f, 3.6f);
+                var zoneCollider = zone.AddComponent<BoxCollider>();
+                zoneCollider.isTrigger = true;
+                zoneCollider.size = new Vector3(7f, 3f, 6f);
+                zone.AddComponent<UnloadZone>();
             }
             CreateSign(root.transform, label);
         }
@@ -371,7 +484,7 @@ namespace OrchardShift
             var vehicleCollider = machine.AddComponent<BoxCollider>();
             vehicleCollider.center = new Vector3(0f, 1.5f, .4f);
             vehicleCollider.size = new Vector3(5.8f, 3.2f, 6.2f);
-            machine.AddComponent<FarmVehicle>();
+            var vehicle = machine.AddComponent<FarmVehicle>();
             machine.SetActive(game.CombineLevel > 0);
             game.RegisterCombine(machine);
             CreateVehiclePart(machine.transform, "Main chassis", new Vector3(0f, 1.55f, 0f), new Vector3(3.1f, 1.65f, 4.2f), yellowPaintMaterial);
@@ -382,6 +495,28 @@ namespace OrchardShift
             CreateVehiclePart(machine.transform, "Right cab window", new Vector3(.92f, 3.05f, -.72f), new Vector3(.06f, 1.35f, 1.65f), glassMaterial);
             CreateVehiclePart(machine.transform, "Cab dashboard", new Vector3(0f, 2.25f, -.05f), new Vector3(1.55f, .22f, .5f), steelMaterial);
             CreateVehiclePart(machine.transform, "Header cutter", new Vector3(0f, .62f, 3.2f), new Vector3(5.6f, .32f, .75f), steelMaterial);
+            CreateVehiclePart(machine.transform, "Grain tank", new Vector3(0f, 2.6f, -1.1f), new Vector3(2.4f, .9f, 1.7f), yellowPaintMaterial);
+            CreateVehiclePart(machine.transform, "Exhaust", new Vector3(1.1f, 3.4f, -.4f), new Vector3(.16f, 1f, .16f), steelMaterial);
+
+            var rotor = new GameObject("Header reel rotor");
+            rotor.transform.SetParent(machine.transform, false);
+            rotor.transform.localPosition = new Vector3(0f, 1.15f, 3.62f);
+            var reel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            reel.name = "Header reel";
+            reel.transform.SetParent(rotor.transform, false);
+            reel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            reel.transform.localScale = new Vector3(.5f, 2.6f, .5f);
+            reel.GetComponent<Renderer>().sharedMaterial = steelMaterial;
+            UnityEngine.Object.Destroy(reel.GetComponent<Collider>());
+            for (int bar = 0; bar < 3; bar++)
+            {
+                var bat = CreateBox("Reel bat", Vector3.zero, new Vector3(5.1f, .07f, .07f), yellowPaintMaterial, false);
+                bat.transform.SetParent(rotor.transform, false);
+                float angle = bar * 120f * Mathf.Deg2Rad;
+                bat.transform.localPosition = new Vector3(0f, Mathf.Cos(angle) * .34f, Mathf.Sin(angle) * .34f);
+            }
+            vehicle.Reel = rotor.transform;
+
             for (int side = -1; side <= 1; side += 2)
             for (int axle = -1; axle <= 1; axle += 2)
             {
@@ -405,6 +540,401 @@ namespace OrchardShift
             part.transform.localScale = scale;
             part.GetComponent<Renderer>().sharedMaterial = material;
             UnityEngine.Object.Destroy(part.GetComponent<Collider>());
+        }
+
+        // ------------------------------------------------------------------ scenery
+
+        private void CreateBarn()
+        {
+            var barn = new GameObject("Red barn");
+            barn.transform.SetParent(worldRoot, false);
+            barn.transform.position = new Vector3(-34f, 0f, -14f);
+
+            var body = CreateBox("Barn body", Vector3.zero, new Vector3(14f, 8f, 10f), woodMaterial, false);
+            body.transform.SetParent(barn.transform, false);
+            body.transform.localPosition = new Vector3(0f, 4f, 0f);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var panel = CreateBox("Roof slope", Vector3.zero, new Vector3(8.1f, .42f, 10.8f), roofMaterial, false);
+                panel.transform.SetParent(barn.transform, false);
+                panel.transform.localPosition = new Vector3(side * 3.7f, 9.65f, 0f);
+                panel.transform.localRotation = Quaternion.Euler(0f, 0f, side * -24f);
+            }
+            var ridge = CreateBox("Roof ridge", Vector3.zero, new Vector3(.7f, .38f, 10.9f), roofMaterial, false);
+            ridge.transform.SetParent(barn.transform, false);
+            ridge.transform.localPosition = new Vector3(0f, 11.35f, 0f);
+
+            var door = CreateBox("Barn door", Vector3.zero, new Vector3(3.6f, 4.8f, .3f), Plain(new Color(.24f, .15f, .09f), .2f), false);
+            door.transform.SetParent(barn.transform, false);
+            door.transform.localPosition = new Vector3(-2.5f, 2.4f, 5.05f);
+            var loft = CreateBox("Loft opening", Vector3.zero, new Vector3(2.2f, 1.9f, .3f), Plain(new Color(.10f, .07f, .05f), .1f), false);
+            loft.transform.SetParent(barn.transform, false);
+            loft.transform.localPosition = new Vector3(2.6f, 7.4f, 5.05f);
+            var trim = CreateBox("Barn trim", Vector3.zero, new Vector3(14.2f, .35f, 10.2f), Plain(new Color(.92f, .9f, .84f), .3f), false);
+            trim.transform.SetParent(barn.transform, false);
+            trim.transform.localPosition = new Vector3(0f, 8.1f, 0f);
+        }
+
+        private void CreateTrees()
+        {
+            var random = new System.Random(30177);
+            var greens = new[] { canopyA, canopyB, canopyC };
+            var spots = new List<Vector3>();
+            for (float z = -26f; z < 270f; z += 26f)
+                spots.Add(new Vector3(34f + (float)random.NextDouble() * 10f, 0f, z + (float)random.NextDouble() * 8f));
+            for (float z = -16f; z < 210f; z += 27f)
+            {
+                float x = -30f - (float)random.NextDouble() * 12f;
+                float zz = z + (float)random.NextDouble() * 8f;
+                if (x > -44f && x < -25f && zz > -23f && zz < -5f) continue;
+                spots.Add(new Vector3(x, 0f, zz));
+            }
+            for (float x = -48f; x <= 48f; x += 16f)
+            {
+                float xx = x + (float)random.NextDouble() * 6f;
+                float zz = -32f - (float)random.NextDouble() * 12f;
+                if (xx > -44f && xx < -25f && zz > -24f) continue;
+                spots.Add(new Vector3(xx, 0f, zz));
+            }
+            foreach (var spot in spots) CreateTree(spot, .8f + (float)random.NextDouble() * .6f, greens[random.Next(greens.Length)], greens[random.Next(greens.Length)], random);
+        }
+
+        private void CreateTree(Vector3 position, float scale, Material leafA, Material leafB, System.Random random)
+        {
+            var tree = new GameObject("Tree");
+            tree.transform.SetParent(worldRoot, false);
+            tree.transform.position = position;
+            tree.transform.localScale = Vector3.one * scale;
+
+            var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            trunk.name = "Trunk";
+            trunk.transform.SetParent(tree.transform, false);
+            trunk.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+            trunk.transform.localScale = new Vector3(.42f, 1.5f, .42f);
+            trunk.GetComponent<Renderer>().sharedMaterial = woodMaterial;
+            UnityEngine.Object.Destroy(trunk.GetComponent<Collider>());
+
+            for (int i = 0; i < 3; i++)
+            {
+                var crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                crown.name = "Canopy";
+                crown.transform.SetParent(tree.transform, false);
+                float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                float spread = i == 0 ? 0f : .8f + (float)random.NextDouble() * .7f;
+                crown.transform.localPosition = new Vector3(Mathf.Cos(angle) * spread, 3.3f + (i == 0 ? .5f : (float)random.NextDouble() * .7f), Mathf.Sin(angle) * spread);
+                float size = i == 0 ? 3.1f : 2.1f + (float)random.NextDouble() * .9f;
+                crown.transform.localScale = new Vector3(size, size * .82f, size);
+                crown.GetComponent<Renderer>().sharedMaterial = i == 1 ? leafB : leafA;
+                UnityEngine.Object.Destroy(crown.GetComponent<Collider>());
+            }
+        }
+
+        private void CreateHayAndCrates()
+        {
+            var bales = new[]
+            {
+                new Vector3(-25f, .62f, -5f),
+                new Vector3(-23.6f, .62f, -2.6f),
+                new Vector3(-26.4f, .62f, -2.2f)
+            };
+            foreach (var p in bales)
+            {
+                var bale = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                bale.name = "Round hay bale";
+                bale.transform.SetParent(worldRoot, false);
+                bale.transform.position = p;
+                bale.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+                bale.transform.localScale = new Vector3(1.24f, .85f, 1.24f);
+                bale.GetComponent<Renderer>().sharedMaterial = hayMaterial;
+                UnityEngine.Object.Destroy(bale.GetComponent<Collider>());
+            }
+            CreateBox("Supply crate A", new Vector3(-13f, .45f, -6.6f), new Vector3(.9f, .9f, .9f), woodMaterial, false).transform.SetParent(worldRoot, true);
+            CreateBox("Supply crate B", new Vector3(-12.1f, .42f, -5.7f), new Vector3(.84f, .84f, .84f), woodMaterial, false).transform.SetParent(worldRoot, true);
+            var barrelA = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            barrelA.name = "Fuel barrel";
+            barrelA.transform.SetParent(worldRoot, false);
+            barrelA.transform.position = new Vector3(-17.6f, .55f, -6.2f);
+            barrelA.transform.localScale = new Vector3(.62f, .55f, .62f);
+            barrelA.GetComponent<Renderer>().sharedMaterial = yellowPaintMaterial;
+            UnityEngine.Object.Destroy(barrelA.GetComponent<Collider>());
+            var barrelB = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            barrelB.name = "Water barrel";
+            barrelB.transform.SetParent(worldRoot, false);
+            barrelB.transform.position = new Vector3(-16.6f, .55f, -6.6f);
+            barrelB.transform.localScale = new Vector3(.62f, .55f, .62f);
+            barrelB.GetComponent<Renderer>().sharedMaterial = steelMaterial;
+            UnityEngine.Object.Destroy(barrelB.GetComponent<Collider>());
+        }
+
+        private void CreatePowerLines()
+        {
+            float[] poles = { -12f, 26f, 64f, 102f, 140f };
+            for (int i = 0; i < poles.Length; i++)
+            {
+                var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pole.name = "Power pole";
+                pole.transform.SetParent(worldRoot, false);
+                pole.transform.position = new Vector3(31.5f, 3f, poles[i]);
+                pole.transform.localScale = new Vector3(.24f, 3f, .24f);
+                pole.GetComponent<Renderer>().sharedMaterial = woodMaterial;
+                UnityEngine.Object.Destroy(pole.GetComponent<Collider>());
+                var cross = CreateBox("Pole crossbar", new Vector3(31.5f, 5.6f, poles[i]), new Vector3(1.9f, .14f, .14f), woodMaterial, false);
+                cross.transform.SetParent(worldRoot, true);
+                if (i + 1 < poles.Length)
+                {
+                    float mid = (poles[i] + poles[i + 1]) * .5f;
+                    float span = poles[i + 1] - poles[i];
+                    for (int w = -1; w <= 1; w += 2)
+                    {
+                        var wire = CreateBox("Power wire", new Vector3(31.5f + w * .5f, 5.45f, mid), new Vector3(.04f, .04f, span), wireMaterial, false);
+                        wire.transform.SetParent(worldRoot, true);
+                    }
+                }
+            }
+        }
+
+        private void CreatePond()
+        {
+            var shore = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            shore.name = "Pond shore";
+            shore.transform.SetParent(worldRoot, false);
+            shore.transform.position = new Vector3(40f, -.05f, 2f);
+            shore.transform.localScale = new Vector3(15.4f, .05f, 11.4f);
+            shore.GetComponent<Renderer>().sharedMaterial = soilMaterial;
+            UnityEngine.Object.Destroy(shore.GetComponent<Collider>());
+            var water = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            water.name = "Farm pond";
+            water.transform.SetParent(worldRoot, false);
+            water.transform.position = new Vector3(40f, -.015f, 2f);
+            water.transform.localScale = new Vector3(13.6f, .06f, 9.6f);
+            water.GetComponent<Renderer>().sharedMaterial = waterMaterial;
+            UnityEngine.Object.Destroy(water.GetComponent<Collider>());
+        }
+
+        private void CreateHills()
+        {
+            float[] angles = { 20f, 75f, 130f, 200f, 255f, 320f };
+            var random = new System.Random(90210);
+            foreach (float angle in angles)
+            {
+                float rad = angle * Mathf.Deg2Rad;
+                float distance = 300f + (float)random.NextDouble() * 90f;
+                var hill = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                hill.name = "Distant hill";
+                hill.transform.SetParent(worldRoot, false);
+                hill.transform.position = new Vector3(Mathf.Cos(rad) * distance, 0f, Mathf.Sin(rad) * distance + 40f);
+                float width = 180f + (float)random.NextDouble() * 140f;
+                float height = 64f + (float)random.NextDouble() * 30f;
+                hill.transform.localScale = new Vector3(width, height, width * (.8f + (float)random.NextDouble() * .4f));
+                hill.GetComponent<Renderer>().sharedMaterial = hillMaterial;
+                UnityEngine.Object.Destroy(hill.GetComponent<Collider>());
+            }
+        }
+
+        private void CreateClouds()
+        {
+            var texture = BuildCloudTexture();
+            var material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            material.SetFloat("_Surface", 1f);
+            material.SetFloat("_Blend", 0f);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0f);
+            material.SetFloat("_Cull", (float)CullMode.Off);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", Color.white);
+
+            var root = new GameObject("Drifting clouds");
+            root.transform.SetParent(worldRoot, false);
+            var random = new System.Random(5511);
+            int count = 12;
+            var transforms = new Transform[count];
+            var speeds = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                var cloud = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                cloud.name = "Cloud " + (i + 1);
+                cloud.transform.SetParent(root.transform, false);
+                float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                float radius = 90f + (float)random.NextDouble() * 230f;
+                cloud.transform.position = new Vector3(Mathf.Cos(angle) * radius, 66f + (float)random.NextDouble() * 46f, Mathf.Sin(angle) * radius + 40f);
+                cloud.transform.localScale = new Vector3(6f + (float)random.NextDouble() * 9f, 1f, 3.4f + (float)random.NextDouble() * 5f);
+                cloud.transform.Rotate(0f, (float)random.NextDouble() * 360f, 0f);
+                cloud.GetComponent<Renderer>().sharedMaterial = material;
+                UnityEngine.Object.Destroy(cloud.GetComponent<Collider>());
+                transforms[i] = cloud.transform;
+                speeds[i] = .5f + (float)random.NextDouble() * .9f;
+            }
+            var drift = root.AddComponent<CloudField>();
+            drift.Initialize(transforms, speeds);
+        }
+
+        private static Texture2D BuildCloudTexture()
+        {
+            const int width = 256;
+            const int height = 128;
+            var random = new System.Random(7717);
+            const int blobs = 26;
+            var cx = new float[blobs];
+            var cy = new float[blobs];
+            var cr = new float[blobs];
+            for (int i = 0; i < blobs; i++)
+            {
+                cx[i] = random.Next(46, 210);
+                cy[i] = random.Next(34, 94);
+                cr[i] = random.Next(14, 40);
+            }
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float density = 0f;
+                    for (int i = 0; i < blobs; i++)
+                    {
+                        float dx = (x - cx[i]) / cr[i];
+                        float dy = (y - cy[i]) / (cr[i] * .62f);
+                        float d = dx * dx + dy * dy;
+                        if (d < 1f) density += (1f - d) * (1f - d);
+                    }
+                    float alpha = Mathf.Clamp01((density - .28f) * 1.5f);
+                    pixels[y * width + x] = new Color32(255, 252, 246, (byte)(alpha * 255f));
+                }
+            }
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        private void CreateGrass()
+        {
+            var texture = BuildGrassTexture();
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", Color.white);
+            material.SetFloat("_AlphaClip", 1f);
+            material.SetFloat("_Cutoff", .35f);
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.SetOverrideTag("RenderType", "TransparentCutout");
+            material.renderQueue = (int)RenderQueue.AlphaTest;
+            material.SetFloat("_Cull", (float)CullMode.Off);
+            SetSmoothness(material, .12f);
+
+            var random = new System.Random(20261);
+            var tufts = new List<Vector3>();
+            int attempts = 0;
+            while (tufts.Count < 700 && attempts < 6000)
+            {
+                attempts++;
+                float x = -75f + (float)random.NextDouble() * 150f;
+                float z = -50f + (float)random.NextDouble() * 360f;
+                if (IsBuiltArea(x, z)) continue;
+                tufts.Add(new Vector3(x, 0f, z));
+            }
+
+            var vertices = new List<Vector3>(tufts.Count * 8);
+            var triangles = new List<int>(tufts.Count * 12);
+            var uvs = new List<Vector2>(tufts.Count * 8);
+            foreach (var tuft in tufts)
+            {
+                float yaw = (float)random.NextDouble() * Mathf.PI;
+                float ca = Mathf.Cos(yaw);
+                float sa = Mathf.Sin(yaw);
+                float height = .34f + (float)random.NextDouble() * .34f;
+                float halfWidth = .17f + (float)random.NextDouble() * .12f;
+                var directions = new[]
+                {
+                    new Vector3(ca, 0f, sa),
+                    new Vector3(-sa, 0f, ca)
+                };
+                for (int quad = 0; quad < 2; quad++)
+                {
+                    Vector3 right = directions[quad] * halfWidth;
+                    Vector3 a = tuft - right;
+                    Vector3 b = tuft + right;
+                    Vector3 c = tuft + right * .55f + Vector3.up * height;
+                    Vector3 d = tuft - right * .55f + Vector3.up * height;
+                    AddTexturedQuad(vertices, triangles, uvs, a, b, c, d);
+                }
+            }
+            var mesh = new Mesh { indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var grassObject = new GameObject("Meadow grass tufts");
+            grassObject.transform.SetParent(worldRoot, false);
+            grassObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            grassObject.AddComponent<MeshRenderer>().sharedMaterial = material;
+        }
+
+        private static bool IsBuiltArea(float x, float z)
+        {
+            if (x > -24f && x < 24f && z > 3.5f && z < 380f) return true;   // wheat field, all sizes
+            if (x > -21f && x < 21f && z > -18.5f && z < 7.5f) return true; // concrete apron
+            if (x > 24f && x < 31f && z > -62f && z < 292f) return true;    // access road
+            if (x > -43f && x < -25f && z > -21f && z < -7f) return true;   // barn
+            if (x > -28f && x < -22f && z > -8f && z < -1f) return true;    // hay bales
+            float pondDx = (x - 40f) / 9f;
+            float pondDz = (z - 2f) / 7f;
+            if (pondDx * pondDx + pondDz * pondDz < 1f) return true;        // pond
+            return false;
+        }
+
+        private static Texture2D BuildGrassTexture()
+        {
+            const int size = 128;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+            var clear = new Color32[size * size];
+            texture.SetPixels32(clear);
+            var random = new System.Random(4242);
+            for (int blade = 0; blade < 70; blade++)
+            {
+                int x0 = random.Next(4, size - 5);
+                int h = random.Next(48, 122);
+                float bend = random.Next(-22, 23);
+                byte green = (byte)random.Next(84, 150);
+                var color = new Color32((byte)random.Next(38, 66), green, (byte)random.Next(26, 48), 255);
+                for (int y = 0; y < h; y++)
+                {
+                    float t = y / (float)(h - 1);
+                    int x = Mathf.RoundToInt(x0 + bend * t * t);
+                    int yy = y;
+                    if (x >= 0 && x < size)
+                    {
+                        texture.SetPixel(x, yy, color);
+                        if (x + 1 < size && t < .8f) texture.SetPixel(x + 1, yy, color);
+                    }
+                }
+            }
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        private static void AddTexturedQuad(List<Vector3> vertices, List<int> triangles, List<Vector2> uvs, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            int start = vertices.Count;
+            vertices.Add(a); vertices.Add(b); vertices.Add(c); vertices.Add(d);
+            uvs.Add(new Vector2(0f, 0f));
+            uvs.Add(new Vector2(1f, 0f));
+            uvs.Add(new Vector2(1f, 1f));
+            uvs.Add(new Vector2(0f, 1f));
+            triangles.Add(start); triangles.Add(start + 2); triangles.Add(start + 1);
+            triangles.Add(start); triangles.Add(start + 3); triangles.Add(start + 2);
         }
 
         private GameObject CreateBox(string name, Vector3 position, Vector3 scale, Material material, bool collision)
