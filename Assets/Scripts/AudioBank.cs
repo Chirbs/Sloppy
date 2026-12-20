@@ -9,7 +9,10 @@ namespace OrchardShift
         private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         private readonly AudioSource sfx;
         private readonly AudioSource ambient;
+        private readonly AudioSource steps;
+        private readonly AudioSource rustle;
         private float birdTimer = 7f;
+        private float rustleTarget;
 
         public AudioBank(GameObject host, float masterVolume)
         {
@@ -26,6 +29,20 @@ namespace OrchardShift
             {
                 ambient.clip = wind;
                 ambient.Play();
+            }
+            steps = host.AddComponent<AudioSource>();
+            steps.playOnAwake = false;
+            steps.spatialBlend = 0f;
+            rustle = host.AddComponent<AudioSource>();
+            rustle.playOnAwake = false;
+            rustle.loop = true;
+            rustle.spatialBlend = 0f;
+            rustle.volume = 0f;
+            var rustleClip = Load("rustle");
+            if (rustleClip != null)
+            {
+                rustle.clip = rustleClip;
+                rustle.Play();
             }
             AudioListener.volume = masterVolume;
         }
@@ -45,8 +62,22 @@ namespace OrchardShift
         }
 
         /// <summary>Ambient life: occasional bird chirps while gameplay is unlocked.</summary>
+        /// <summary>Footstep with a little pitch variation so strides don't machine-gun.</summary>
+        public void PlayStep(float volume)
+        {
+            var clip = Load("step");
+            if (clip == null || steps == null) return;
+            steps.pitch = .92f + Random.value * .16f;
+            steps.PlayOneShot(clip, volume);
+        }
+
+        /// <summary>How loudly the wheat should rustle around the listener (0..1).</summary>
+        public void SetRustle(float target) => rustleTarget = Mathf.Clamp01(target);
+
         public void Tick(float dt, bool playing)
         {
+            if (rustle != null)
+                rustle.volume = Mathf.MoveTowards(rustle.volume, playing ? rustleTarget * .55f : 0f, dt * 1.4f);
             if (!playing) return;
             birdTimer -= dt;
             if (birdTimer <= 0f)

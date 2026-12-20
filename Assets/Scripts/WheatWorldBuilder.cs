@@ -63,6 +63,7 @@ namespace OrchardShift
             CreateHills();
             CreateClouds();
             CreateGrass();
+            Butterflies.Create(worldRoot);
         }
 
         /// <summary>Rebuilds the field with more strips after a field expansion purchase.</summary>
@@ -230,6 +231,7 @@ namespace OrchardShift
             QualitySettings.shadowDistance = 120f;
             QualitySettings.shadowResolution = UnityEngine.ShadowResolution.VeryHigh;
             QualitySettings.shadowCascades = 4;
+            SunGlare.Create(worldRoot, -sunObject.transform.forward);
         }
 
         // ------------------------------------------------------------------ ground
