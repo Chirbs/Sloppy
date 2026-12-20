@@ -7,7 +7,6 @@ namespace OrchardShift
     {
         [SerializeField] private Camera viewCamera;
         [SerializeField] private float baseMoveSpeed = 5.0f;
-        [SerializeField] private float lookSensitivity = 1.8f;
         [SerializeField] private float gravity = -24f;
         private CharacterController character;
         private FarmGame game;
@@ -18,6 +17,7 @@ namespace OrchardShift
 
         public Camera ViewCamera => viewCamera;
         public FarmGame Game => game;
+        public bool IsInVehicle => activeVehicle != null;
 
         public void Initialize(FarmGame owner, Camera cameraToUse)
         {
@@ -54,49 +54,32 @@ namespace OrchardShift
         private void Start()
         {
             character ??= GetComponent<CharacterController>();
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            if (game != null) game.ApplyCursor();
         }
 
         private void Update()
         {
             if (game == null || character == null) return;
+
             if (activeVehicle != null)
             {
-                if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape))
+                if (Input.GetKeyDown(KeyCode.E) && !game.InputLocked)
                 {
                     activeVehicle.Exit();
                     return;
                 }
-                if (Cursor.lockState == CursorLockMode.Locked)
-                {
-                    activeVehicle.Look(Input.GetAxisRaw("Mouse X") * lookSensitivity);
-                    pitch = Mathf.Clamp(pitch - Input.GetAxisRaw("Mouse Y") * lookSensitivity, -55f, 55f);
-                    viewCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-                }
+                if (game.InputLocked || Cursor.lockState != CursorLockMode.Locked) return;
+                float sensitivity = game.Sensitivity;
+                activeVehicle.Look(Input.GetAxisRaw("Mouse X") * sensitivity);
+                pitch = Mathf.Clamp(pitch - Input.GetAxisRaw("Mouse Y") * sensitivity, -55f, 55f);
+                viewCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                if (game.WorkshopOpen) game.ToggleWorkshop();
-                else
-                {
-                    bool unlock = Cursor.lockState == CursorLockMode.Locked;
-                    Cursor.lockState = unlock ? CursorLockMode.None : CursorLockMode.Locked;
-                    Cursor.visible = unlock;
-                }
-            }
-            if (Input.GetKeyDown(KeyCode.U)) game.ToggleWorkshop();
-            if (Input.GetKeyDown(KeyCode.Tab))
-            {
-                bool unlock = Cursor.lockState == CursorLockMode.Locked;
-                Cursor.lockState = unlock ? CursorLockMode.None : CursorLockMode.Locked;
-                Cursor.visible = unlock;
-            }
-            if (Cursor.lockState != CursorLockMode.Locked) return;
 
-            float mouseX = Input.GetAxisRaw("Mouse X") * lookSensitivity;
-            float mouseY = Input.GetAxisRaw("Mouse Y") * lookSensitivity;
+            if (game.InputLocked) return;
+
+            float mouseX = Input.GetAxisRaw("Mouse X") * game.Sensitivity;
+            float mouseY = Input.GetAxisRaw("Mouse Y") * game.Sensitivity;
             transform.Rotate(Vector3.up * mouseX);
             pitch = Mathf.Clamp(pitch - mouseY, -82f, 82f);
             viewCamera.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);

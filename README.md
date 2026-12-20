@@ -1,28 +1,26 @@
 # Golden Field — wheat harvest simulation
 
-A native Windows-first Unity 6.7 project for a first-person wheat-farm progression game. The active direction is now a wheat harvest and grain-processing loop rather than the old orchard packing prototype.
+A native Windows-first Unity 6.7 project for a first-person wheat-farm progression game. The active direction is a wheat harvest and grain-processing loop rather than the old orchard packing prototype: a full run from one head per press to combine passes worth hundreds of thousands of units, sized for roughly three hours of play.
 
-## Current playable loop
+## The full loop
 
-1. Walk into the starter field and press **E** while aiming at wheat. The first tool cuts one virtual head per action; the field tracks one million harvest units without creating a million GameObjects.
-2. Carry the harvest to the intake station, then take it through threshing, cleaning/sorting, and sale. Grain quantities and grade are shown as clear text totals, not a grid inventory.
-3. Spend sale proceeds on a hand tool, carrying capacity, a faster thresher, a cleaner, a tractor-mounted combine, and additional acreage; field footprint expands with virtual crop stock.
-4. Once bought, the combine can be entered with **E**, driven with **WASD**, steered with the mouse, and used to harvest while crossing the field. Press **E** or **Esc** to exit.
-5. Save with **F5**. Upgrade menu: **U**.
+1. **Harvest by hand.** Walk into the starter field and press **E** while aiming at wheat. The first tool cuts one virtual head per action; the field tracks one million (and later many millions) of harvest units without creating a GameObject per grain.
+2. **Process.** Carry the harvest to the intake station and take it through threshing and cleaning. Both stations auto-process over time once unlocked, and pressing **E** adds a manual burst. Grain quantities and grade are shown as clear text totals, not a grid inventory.
+3. **Sell and contract.** Sale at the market pays per unit scaled by grade, and each delivered grade counts toward the active supply contract (six named contracts, then an endless free market). Completing the sixth contract triggers the victory state; play can continue afterwards.
+4. **Upgrade.** The shop (**U**) sells six upgrade lines — hand tool, carrying cart, thresher, cleaner, combine, field expansion — with eight to nine affordability-ranked levels each. The economy ramps from `1 unit/action` at the start to combine rates of `4500 → 72000 units/s` across six combine levels.
+5. **Sow again.** Once a field is empty, seeds are sold at half a coin per missing head, and the **ПОСЕВ** button re-sows. Field expansions grow the plot from 20 to 80 strips.
+6. **Combine.** After purchase, aim at the combine and press **E** to enter; drive with **WASD**, steer with the mouse, harvest by crossing wheat, and unload by pulling the nose into the intake station's unloading zone (the machine creeps forward while it empties its bunker). **E** exits.
 
-## Graphics and assets
+Title screen, pause menu (with volume/sensitivity settings, manual save, new game, quit), and victory screen surround the run. Saves are versioned (`WheatHarvest.Save.v2` with v1 migration) and autosave every 30 seconds plus on application quit.
 
-The wheat-farm slice uses generated photographic base-color assets for wheat, cultivated soil, wood, concrete, galvanized steel, harvester paint, and tires, plus a wheat-field panorama. Derived normal-map approximations are imported and assigned by an Editor asset postprocessor.
+## World and presentation
 
-The rendering setup was overhauled in-repo (hand-edited serialized assets, not Editor-verified):
+- **Environment**: a fenced strip field with a soil ground plane, work yard and access road, barn, tree lines, hay bales and crates, fuel/water barrels, a pond, rolling hills on the horizon, power lines with catenary wires, drifting volumetric-look cloud billboards, and ~700 rejection-sampled grass tufts, under the measured golden-hour sun/sky alignment from the graphics pass.
+- **Wind**: the wheat stalk and head materials use `Custom/WindLit`, a project copy of URP `Lit` whose vertex entries wrap the stock passes with a small procedural sway (`Assets/Shaders/WheatWind.hlsl`). It falls back to plain URP Lit if the shader is missing. The header reel and station drums spin; combine engine and station loops are spatial audio.
+- **Audio**: twelve procedural WAV clips (`Tools/generate_audio_assets.py`, re-runnable) cover harvest, deposit, thresh, clean, sale, upgrades, sowing, victory, ambience, birdsong, and the engine loop. Master volume lives in settings.
+- **Build safety**: `Skybox/Panoramic` is vendored into `Assets/Shaders/`, and `Custom/WindLit`, the skybox, URP Lit, and URP Unlit are listed in `m_AlwaysIncludedShaders`, because runtime `Shader.Find` results are stripped from builds otherwise.
 
-- **Post-processing is wired up**: the URP renderer referenced no `PostProcessData`, so bloom/tonemapping never ran at runtime. It now points at the package default, and `Assets/DefaultVolumeProfile.asset` carries ACES tonemapping, color adjustments, bloom, vignette, and a screen-space ambient-occlusion override (with the matching SSAO renderer feature added to `OrchardUniversalRenderer.asset`).
-- **URP asset tuning**: 4 shadow cascades over 120 m, soft shadows on, 4096 main-light shadowmap, HDR color grading, and prefiltering flags aligned; every quality tier in `QualitySettings.asset` now references the URP asset so switching tiers can no longer drop the project onto the built-in pipeline.
-- **Sun/sky alignment**: the panorama's sun position was measured and the skybox rotation plus directional-light direction now match it; ambient and fog colors were retinted toward the panorama's sky and horizon readings.
-- **Textures**: `wheat_albedo.jpg` was made seamless (edge wrap difference ~0.23 → 0.0), and the derived normal maps were regenerated with ~2.5x stronger gain (`Tools/generate_texture_normals.py`), with `_BumpScale` raised to match. Skybox import metas use Clamp wrap as `PhotorealTextureImporter` specifies.
-- **Fonts**: UI and station signs load FiraSans (OFL, in `Assets/Resources/Fonts/`) with a fallback to the built-in font. Station signs face the player start and are mounted on boards.
-
-These are an art foundation, not proof of finished photorealism: normal maps are derived from albedo, roughness is still scalar per material, and finished machinery/building models, animation, sound, performance profiling, and in-Editor visual review remain. It does not claim GTA V fidelity.
+The graphics foundation (URP post-processing, sun/sky match, texture set, FiraSans UI) is from the earlier graphics overhaul and still stands: it is an art foundation, not proof of finished photorealism, and this workspace has no Unity Editor to confirm the visual result.
 
 ## Open and build
 
@@ -33,4 +31,4 @@ These are an art foundation, not proof of finished photorealism: normal maps are
 
 ## Validation limits
 
-GitHub Actions checks project structure and parses C# syntax (a Roslyn parse of the scripts also passes outside CI; semantic errors would still require Unity's assemblies). This workspace does not contain Unity Editor, so Unity compilation, Play Mode, Windows player build, Steam integration, target-PC frame rate, and the visual result of the serialized graphics changes above have not been verified. Do not distribute this as a finished Steam product until those checks and a full art/gameplay production pass are completed.
+`Tools/validate_unity_project.py` (structure, metas, scene/bootstrap integrity) and `Tools/validate_csharp.py` (tree-sitter C# parse of all 15 scripts) pass, and a Roslyn parse of the scripts passed earlier; cross-references between the gameplay scripts were additionally grep-verified. This workspace does not contain Unity Editor, so Unity compilation, Play Mode, Windows player build, Steam integration, target-PC frame rate, the hand-written HLSL in `WheatWind.hlsl`, and the visual/audio result of everything above have **not** been verified in-engine. Do not distribute this as a finished Steam product until those checks and a full playthrough are completed.
