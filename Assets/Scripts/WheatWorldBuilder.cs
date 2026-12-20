@@ -805,7 +805,102 @@ namespace OrchardShift
                 if (xx > -44f && xx < -25f && zz > -24f) continue;
                 spots.Add(new Vector3(xx, 0f, zz));
             }
-            foreach (var spot in spots) CreateTree(spot, .8f + (float)random.NextDouble() * .6f, greens[random.Next(greens.Length)], greens[random.Next(greens.Length)], random);
+            // Limit full-mesh trees pending a target-hardware profile. Keep the
+            // procedural fallback if the FBX, prefab, or its textures fail to import.
+            var treePrefab = Resources.Load<GameObject>("TreePack/yard_tree_1");
+            var alternateTreePrefab = Resources.Load<GameObject>("TreePack/yard_tree_2");
+            var treeMaterials = CreateImportedTreeMaterials();
+            int detailedCount = 0;
+            foreach (var spot in spots)
+            {
+                float scale = .8f + (float)random.NextDouble() * .6f;
+                var leafA = greens[random.Next(greens.Length)];
+                var leafB = greens[random.Next(greens.Length)];
+                bool nearYard = spot.z > -48f && spot.z < 60f;
+                var selectedTree = detailedCount % 2 == 1 && alternateTreePrefab != null ? alternateTreePrefab : treePrefab;
+                if (nearYard && detailedCount < 12 && selectedTree != null && treeMaterials != null &&
+                    TryCreateImportedTree(selectedTree, treeMaterials, spot, scale, (float)random.NextDouble() * 360f))
+                {
+                    detailedCount++;
+                }
+                else CreateTree(spot, scale, leafA, leafB, random);
+            }
+        }
+
+        private static Dictionary<string, Material> CreateImportedTreeMaterials()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) return null;
+            var textures = new Texture2D[6];
+            for (int i = 0; i < 6; i++)
+            {
+                string key = i == 5 ? "trunk-01-1" : "branch-" + (i + 1).ToString("00") + "-1";
+                textures[i] = Resources.Load<Texture2D>("TreePack/" + key + "_baseColor");
+                if (textures[i] == null)
+                {
+                    Debug.LogWarning("Missing tree texture: " + key);
+                    return null;
+                }
+            }
+            var materials = new Dictionary<string, Material>();
+            for (int i = 0; i < textures.Length; i++)
+            {
+                string key = i == 5 ? "trunk-01-1" : "branch-" + (i + 1).ToString("00") + "-1";
+                var material = new Material(shader) { name = "Shapespark URP " + key, mainTexture = textures[i], color = Color.white, enableInstancing = true };
+                SetSmoothness(material, .1f);
+                if (i != 5)
+                {
+                    material.SetFloat("_AlphaClip", 1f);
+                    material.SetFloat("_Cutoff", .45f);
+                    material.SetFloat("_Cull", (float)CullMode.Off);
+                    material.EnableKeyword("_ALPHATEST_ON");
+                    material.SetOverrideTag("RenderType", "TransparentCutout");
+                    material.renderQueue = (int)RenderQueue.AlphaTest;
+                }
+                materials.Add(key, material);
+            }
+            return materials;
+        }
+
+        private bool TryCreateImportedTree(GameObject prefab, Dictionary<string, Material> materials, Vector3 position, float scale, float yaw)
+        {
+            var tree = UnityEngine.Object.Instantiate(prefab, worldRoot, false);
+            tree.name = "Shapespark tree";
+            tree.transform.position = position;
+            tree.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation;
+            var renderers = tree.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0)
+            {
+                UnityEngine.Object.Destroy(tree);
+                return false;
+            }
+            foreach (var renderer in renderers)
+            {
+                var original = renderer.sharedMaterial;
+                if (original == null || !materials.ContainsKey(original.name))
+                {
+                    Debug.LogWarning("Unexpected material in imported tree; using fallback.");
+                    UnityEngine.Object.Destroy(tree);
+                    return false;
+                }
+                renderer.sharedMaterial = materials[original.name];
+            }
+            // The imported asset has a non-zero origin. Normalize its world-space
+            // bounds to a sensible height and settle it on the ground.
+            var bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            if (bounds.size.y < .05f || bounds.size.y > 10000f)
+            {
+                UnityEngine.Object.Destroy(tree);
+                return false;
+            }
+            tree.transform.localScale *= 5f * scale / bounds.size.y;
+            bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            tree.transform.position += new Vector3(position.x - bounds.center.x, position.y - bounds.min.y, position.z - bounds.center.z);
+            var animator = tree.GetComponent<Animator>();
+            if (animator != null) animator.enabled = false;
+            return true;
         }
 
         private void CreateTree(Vector3 position, float scale, Material leafA, Material leafB, System.Random random)

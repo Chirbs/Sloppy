@@ -30,3 +30,9 @@ These links are references, not installed dependencies, and not all are applicab
 - [Tree Stump 01](https://polyhaven.com/a/tree_stump_01), Rob Tuytel; [1K glTF mirror](https://github.com/zuujis-cc0/polyhaven-models-nature-5/tree/main/tree_stump_01/1k), 41,046 triangles.
 
 Both are Poly Haven CC0. Geometry converted from glTF to OBJ and diffuse/normal maps preserved. ARM channels (AO, roughness, metallic) were repacked as a linear URP PNG (metallic R, AO G, inverse roughness A); the stump's glTF metallic factor of zero is applied. One cart and two stumps are currently decorative and non-colliding. Unity import, URP variant availability, texture orientation and real rendering remain unverified.
+
+## Shapespark tree work in progress
+
+`TreePack/tree_1`, `TreePack/tree_2` and their six shared material textures are from Shapespark's [low-poly exterior plants kit](https://github.com/shapespark/shapespark-assets), [CC0 1.0](https://github.com/shapespark/shapespark-assets/blob/master/LICENSE), using [mikemahoney218's Unity conversion](https://github.com/mikemahoney218/tree_models). The upstream GitHub source describes its assets as CC0; original creators' Sketchfab description also states CC0, though the Sketchfab UI lists attribution. Credit is included here regardless. Unity asset GUIDs, prefab filenames and material selection were changed; source prefab geometry and images are unmodified.
+
+Only a small number of trees close to the yard use it. Leaf materials are recreated as double-sided URP Lit cutouts, with procedural fallback for missing assets or invalid bounds. This asset is low-poly/alpha-card foliage, not a photoreal scan; Unity import/render/shader-variant behavior and performance are unverified. Remaining placeholders are not finished, and this branch is intentionally not considered release-ready.

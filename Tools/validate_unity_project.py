@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -38,6 +39,16 @@ required_files = [
     "Assets/Resources/Textures/tree_stump_01_albedo.jpg",
     "Assets/Resources/Textures/tree_stump_01_normal.jpg",
     "Assets/Resources/Textures/tree_stump_01_mask.png",
+    "Assets/Resources/TreePack/yard_tree_2.prefab",
+    "Assets/Resources/TreePack/tree_2.fbx",
+    "Assets/Resources/TreePack/yard_tree_1.prefab",
+    "Assets/Resources/TreePack/tree_1.fbx",
+    "Assets/Resources/TreePack/trunk-01-1_baseColor.jpeg",
+    "Assets/Resources/TreePack/branch-01-1_baseColor.png",
+    "Assets/Resources/TreePack/branch-02-1_baseColor.png",
+    "Assets/Resources/TreePack/branch-03-1_baseColor.png",
+    "Assets/Resources/TreePack/branch-04-1_baseColor.png",
+    "Assets/Resources/TreePack/branch-05-1_baseColor.png",
     "Assets/Resources/Models/rock_07.obj",
     "Assets/Resources/Models/rock_09.obj",
     "Assets/Resources/Textures/rock_07_albedo.jpg",
@@ -112,6 +123,29 @@ for name in ("tool_cart", "tree_stump_01"):
             raise SystemExit(f"Expected an RGBA PNG mask: {texture.relative_to(root)}")
         if extension == "jpg" and not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
             raise SystemExit(f"Invalid JPEG: {texture.relative_to(root)}")
+
+# Check the self-contained tree prefab's GUID references and alpha assets.
+tree_dir = root / "Assets/Resources/TreePack"
+tree_guids = set()
+for path in tree_dir.glob("*.meta"):
+    match = re.search(r"^guid: ([0-9a-f]{32})$", path.read_text(encoding="utf-8"), re.MULTILINE)
+    if not match or match.group(1) in tree_guids:
+        raise SystemExit(f"Missing or duplicate tree GUID: {path.relative_to(root)}")
+    tree_guids.add(match.group(1))
+for path in list(tree_dir.glob("*.mat")) + list(tree_dir.glob("*.prefab")) + list(tree_dir.glob("*.fbx.meta")):
+    text = path.read_text(encoding="utf-8")
+    refs = set(re.findall(r"guid: ([0-9a-f]{32})", text))
+    missing = {guid for guid in refs if not guid.startswith("0000000000000000") and guid not in tree_guids}
+    if missing:
+        raise SystemExit(f"Unresolved tree GUIDs in {path.relative_to(root)}: {sorted(missing)}")
+for model in ("tree_1", "tree_2"):
+    if not (tree_dir / f"{model}.fbx").read_bytes().startswith(b"Kaydara FBX Binary"):
+        raise SystemExit(f"{model} FBX is missing or is an LFS pointer")
+for index in range(1, 6):
+    png = tree_dir / f"branch-{index:02}-1_baseColor.png"
+    data = png.read_bytes()
+    if len(data) < 26 or not data.startswith(b"\x89PNG\r\n\x1a\n") or data[25] != 6:
+        raise SystemExit(f"Tree branch requires RGBA PNG: {png.relative_to(root)}")
 
 # Catch truncated source files without pretending to replace a Unity compiler.
 for path in (root / "Assets").rglob("*.cs"):

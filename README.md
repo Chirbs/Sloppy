@@ -61,3 +61,9 @@ This is a material pass, not a replacement for the procedural barn, trees, wheat
 Two additional CC0 Poly Haven props are placed in the yard: [Tool Cart](https://polyhaven.com/a/tool_cart) by Savva Zakharov (29,394 triangles) and [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) by Rob Tuytel (41,046 triangles per instance). The 1K glTF geometry was converted to OBJ, and diffuse/normal maps are used. Its ARM map is repacked to a linear URP mask: metallic in R, occlusion in G, inverse roughness in A. Tree stump metallic is zero per its glTF material. The barn door now uses textured wood rather than a flat color.
 
 These models are static, decorative and have no collision or LODs; their import, UVs, shading, shader variants, lighting, performance, placement and gameplay have not been verified in the Unity Editor or a built player. They do not replace the barn, vehicles, wheat or tree placeholders, and do not establish GTA V-level graphics or release readiness.
+
+## Tree model work in progress
+
+Up to twelve trees near the yard use two variants from Shapespark's [low-poly exterior plants kit](https://github.com/shapespark/shapespark-assets) (CC0) through [mikemahoney218's Unity conversion](https://github.com/mikemahoney218/tree_models). FBX and prefab references were remapped to new GUIDs, and leaf alpha textures are assigned to double-sided URP cutout materials at runtime. Remaining distant trees and any failed imports use the original procedural fallback. This is an incremental change, not a photoreal or final forest; the tree has no wind animation, authored LOD, or gameplay collision.
+
+Unity 6 import, orientation, placement, leaf transparency, build shader variants, shadows and frame rate have not been tested for this revision. The repository validators check static files and C# syntax only. The barn, crop and vehicle geometry still need substantial work; no release or GTA V-quality visual claim is made.
