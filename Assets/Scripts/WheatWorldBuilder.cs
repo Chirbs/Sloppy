@@ -56,6 +56,7 @@ namespace OrchardShift
             CreateProcessingYard();
             CreateCombineHarvester();
             CreateBarn();
+            CreateScannedRocks();
             CreateTrees();
             CreateHayAndCrates();
             CreatePowerLines();
@@ -666,6 +667,22 @@ namespace OrchardShift
             ridge.transform.SetParent(barn.transform, false);
             ridge.transform.localPosition = new Vector3(0f, 11.35f, 0f);
 
+            // Fill the triangular gables rather than leaving a gap behind the roof.
+            var gables = new GameObject("Wooden gables");
+            gables.transform.SetParent(barn.transform, false);
+            var gableMesh = new Mesh { name = "Barn gables" };
+            gableMesh.vertices = new[] {
+                new Vector3(-7f, 8f, 5f), new Vector3(7f, 8f, 5f), new Vector3(0f, 11.3f, 5f),
+                new Vector3(-7f, 8f, -5f), new Vector3(7f, 8f, -5f), new Vector3(0f, 11.3f, -5f)
+            };
+            gableMesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(.5f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(.5f, 1f) };
+            gableMesh.triangles = new[] { 0, 2, 1, 3, 4, 5 };
+            gableMesh.RecalculateNormals();
+            gableMesh.RecalculateBounds();
+            gables.AddComponent<MeshFilter>().sharedMesh = gableMesh;
+            gables.AddComponent<MeshRenderer>().sharedMaterial = woodMaterial;
+
             var door = CreateBox("Barn door", Vector3.zero, new Vector3(3.6f, 4.8f, .3f), Plain(new Color(.24f, .15f, .09f), .2f), false);
             door.transform.SetParent(barn.transform, false);
             door.transform.localPosition = new Vector3(-2.5f, 2.4f, 5.05f);
@@ -675,6 +692,52 @@ namespace OrchardShift
             var trim = CreateBox("Barn trim", Vector3.zero, new Vector3(14.2f, .35f, 10.2f), Plain(new Color(.92f, .9f, .84f), .3f), false);
             trim.transform.SetParent(barn.transform, false);
             trim.transform.localPosition = new Vector3(0f, 8.1f, 0f);
+
+            // Door framing and cross-bracing give the facade depth and a readable scale.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var frame = CreateBox("Door jamb", Vector3.zero, new Vector3(.18f, 5f, .18f), woodMaterial, false);
+                frame.transform.SetParent(barn.transform, false);
+                frame.transform.localPosition = new Vector3(-2.5f + side * 1.86f, 2.5f, 5.24f);
+                var brace = CreateBox("Door diagonal", Vector3.zero, new Vector3(.17f, 5.7f, .12f), woodMaterial, false);
+                brace.transform.SetParent(barn.transform, false);
+                brace.transform.localPosition = new Vector3(-2.5f, 2.4f, 5.25f);
+                brace.transform.localRotation = Quaternion.Euler(0f, 0f, side * 35f);
+            }
+            var lintel = CreateBox("Door lintel", Vector3.zero, new Vector3(3.9f, .18f, .18f), woodMaterial, false);
+            lintel.transform.SetParent(barn.transform, false);
+            lintel.transform.localPosition = new Vector3(-2.5f, 4.95f, 5.24f);
+        }
+
+        // Poly Haven CC0 scans, converted to OBJ for Unity's built-in model importer.
+        // Shared materials and a small fixed number of instances keep the cost bounded.
+        private void CreateScannedRocks()
+        {
+            string[] names = { "rock_07", "rock_09" };
+            Vector3[] positions = {
+                new Vector3(-29f, 0f, -7f), new Vector3(-31f, 0f, 1f),
+                new Vector3(32f, 0f, -14f), new Vector3(34f, 0f, 11f),
+                new Vector3(-30f, 0f, 24f), new Vector3(35f, 0f, 37f)
+            };
+            for (int type = 0; type < names.Length; type++)
+            {
+                var prefab = Resources.Load<GameObject>("Models/" + names[type]);
+                if (prefab == null)
+                {
+                    Debug.LogWarning("Missing scanned model: " + names[type]);
+                    continue;
+                }
+                var material = Textured("Textures/" + names[type] + "_albedo", Color.white, .12f, Vector2.one);
+                for (int i = type; i < positions.Length; i += names.Length)
+                {
+                    var rock = UnityEngine.Object.Instantiate(prefab, worldRoot);
+                    rock.name = "Poly Haven " + names[type];
+                    rock.transform.position = positions[i];
+                    rock.transform.rotation = Quaternion.Euler(0f, i * 71f, 0f);
+                    rock.transform.localScale = Vector3.one * (type == 0 ? 4f : 8f);
+                    foreach (var renderer in rock.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = material;
+                }
+            }
         }
 
         private void CreateTrees()
