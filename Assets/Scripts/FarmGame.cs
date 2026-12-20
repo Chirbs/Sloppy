@@ -127,7 +127,14 @@ namespace OrchardShift
 
             // Let the wheat part around whoever is walking (or riding) through it.
             if (player != null && player.ViewCamera != null)
-                Shader.SetGlobalVector("_GoldenFieldPlayerPos", player.ViewCamera.position);
+            {
+                Vector3 listener = player.ViewCamera.position;
+                Shader.SetGlobalVector("_GoldenFieldPlayerPos", listener);
+                float fieldLength = 20f * (1 + save.fieldLevel) * 4.5f;
+                bool insideCrop = listener.x > -23.5f && listener.x < 23.5f
+                                  && listener.z > 3.5f && listener.z < 4f + fieldLength;
+                audio?.SetRustle(insideCrop ? (player.IsInVehicle ? .35f : .8f) : 0f);
+            }
 
             if (!titleOpen && !pauseOpen && !victoryOpen)
             {
@@ -386,7 +393,9 @@ namespace OrchardShift
             {
                 AddCoins(bonus);
                 audio?.Play("upgrade", .9f);
-                if (save.contractIndex >= GameBalance.MainContracts && !save.victoryReached)
+                bool finalContract = save.contractIndex >= GameBalance.MainContracts && !save.victoryReached;
+                if (!finalContract) Celebrate(18);
+                if (finalContract)
                 {
                     save.victoryReached = true;
                     OpenVictory();
@@ -394,6 +403,17 @@ namespace OrchardShift
             }
             return bonus;
         }
+
+        /// <summary>Golden burst in front of the player (contract delivered).</summary>
+        private void Celebrate(int count)
+        {
+            if (player == null || player.ViewCamera == null) return;
+            var view = player.ViewCamera;
+            FarmFx.Burst(view.position + view.forward * 1.8f, FloatGold, count, 2.6f, .06f, .85f, Vector3.up * 2.4f);
+        }
+
+        /// <summary>Called by the controller on each footfall.</summary>
+        public void PlayFootstep() => audio?.PlayStep(.5f);
 
         private void OpenVictory()
         {

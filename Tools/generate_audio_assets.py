@@ -160,6 +160,28 @@ for i, (f0, f1, start, dur_) in enumerate(((3100, 4300, 0.0, 0.09), (4300, 2900,
     chirp[off:off + m] += seg
 save("bird", chirp)
 
+# --- step: soft footfall on soil ---
+step_len = int(SR * 0.14)
+step_t = np.arange(step_len) / SR
+step_thud = np.sin(2 * np.pi * 118 * step_t) * env_exp(step_len, attack=0.002, decay=0.045)
+step_crunch = lowpass(np.random.default_rng(91).standard_normal(step_len), k=6)
+step_crunch *= env_exp(step_len, attack=0.003, decay=0.05)
+step = norm(step_thud * 0.9 + step_crunch * 0.45, peak=0.45)
+save("step", step)
+
+# --- rustle: loopable wheat-in-the-wind bed for walking through the field ---
+rustle_len = int(SR * 4.0)
+rustle_rng = np.random.default_rng(1771)
+noise = rustle_rng.standard_normal(rustle_len)
+noise = highpass(lowpass(noise, k=3), k=5)          # band-ish hiss
+lfo = 0.55 + 0.45 * np.sin(2 * np.pi * 0.55 * np.arange(rustle_len) / SR + 0.7)
+lfo *= 0.7 + 0.3 * np.sin(2 * np.pi * 1.7 * np.arange(rustle_len) / SR)
+rustle = noise * lfo
+fade = int(SR * 0.25)
+rustle[:fade] = rustle[:fade] * np.linspace(0, 1, fade) + rustle[-fade:] * np.linspace(1, 0, fade)
+rustle = norm(rustle, peak=0.4)
+save("rustle", rustle, SR)
+
 # --- engine: loopable combine rumble ---
 dur = 4.0
 n = int(SR * dur)

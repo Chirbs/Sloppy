@@ -23,6 +23,7 @@ namespace OrchardShift
         private float swingTime = 1f;
         private int toolLevel;
         private float actionCooldown;
+        private float stepPhase;
 
         public Camera ViewCamera => viewCamera;
         public FarmGame Game => game;
@@ -193,6 +194,16 @@ namespace OrchardShift
             viewCamera.transform.localPosition = new Vector3(0f, 1.62f + Mathf.Sin(walkPhase) * planar.magnitude * .025f, 0f);
             float speed = baseMoveSpeed + game.SpeedUpgrade * .7f;
             if (Input.GetKey(KeyCode.LeftShift)) speed *= 1.45f;
+            if (character.isGrounded && planar.magnitude > .1f)
+            {
+                stepPhase += Time.deltaTime * (speed / 5f) * 2.2f;
+                if (stepPhase >= 1f)
+                {
+                    stepPhase -= 1f;
+                    game.PlayFootstep();
+                }
+            }
+            else stepPhase = .6f;
             if (character.isGrounded && verticalSpeed < 0f) verticalSpeed = -2f;
             verticalSpeed += gravity * Time.deltaTime;
             character.Move((planar * speed + Vector3.up * verticalSpeed) * Time.deltaTime);
