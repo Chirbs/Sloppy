@@ -44,3 +44,8 @@ The wheat ear cutout in `Assets/Resources/Textures/wheat_head_albedo.png` was ge
 ## Tractor with grain cart
 
 * **Tractor with grain cart**, by Kayque Rotondo, from [Agribusiness & Agriculture 3D Props](https://github.com/kayquer/agribusiness-agriculture-3d-props), [source GLB](https://github.com/kayquer/agribusiness-agriculture-3d-props/blob/main/models/tractor_with_grain_cart.glb), [CC0 1.0](https://github.com/kayquer/agribusiness-agriculture-3d-props/blob/main/LICENSE). Low-poly, 2,406 triangles. Source retained in `Tools/SourceArt/tractor_with_grain_cart.glb`. `Tools/convert_grain_cart.py` converts to an OBJ with a deliberately lossy, per-triangle atlas that approximates original vertex colours and source textures. Parked service point only; no transport animation or driving. Unity rendering/import and placement are unverified.
+
+## Barn siding and barrels
+
+* [WoodSiding005](https://ambientcg.com/a/WoodSiding005) by ambientCG, [CC0 1.0](https://docs.ambientcg.com/license/), via [zuujis-cc0 mirror](https://github.com/zuujis-cc0/ambientcg-materials-wood-siding/tree/main/WoodSiding005/1K-JPG). The unchanged 1K color and OpenGL normal JPEGs are named `barn_red_siding_albedo.jpg` and `barn_red_siding_normal.jpg`.
+* [Barrel 03](https://polyhaven.com/a/barrel_03) by Serhii Khromov, [Poly Haven CC0](https://polyhaven.com/license), via [zuujis-cc0 mirror](https://github.com/zuujis-cc0/polyhaven-models-containers-and-storage/tree/main/barrel_03/1k). 1,473 triangles; glTF converted to OBJ with UVs and normals; ARM packed to URP metallic/occlusion/smoothness RGBA. Two static instances. Unity import, handedness, material output and performance remain unverified.

@@ -35,6 +35,12 @@ required_files = [
     "Assets/Resources/Textures/grain_cart_albedo.png",
     "Tools/SourceArt/tractor_with_grain_cart.glb",
     "Tools/convert_grain_cart.py",
+    "Assets/Resources/Models/barrel_03.obj",
+    "Assets/Resources/Textures/barrel_03_albedo.jpg",
+    "Assets/Resources/Textures/barrel_03_normal.jpg",
+    "Assets/Resources/Textures/barrel_03_mask.png",
+    "Assets/Resources/Textures/barn_red_siding_albedo.jpg",
+    "Assets/Resources/Textures/barn_red_siding_normal.jpg",
     "Assets/Resources/Models/tool_cart.obj",
     "Assets/Resources/Textures/tool_cart_albedo.jpg",
     "Assets/Resources/Textures/tool_cart_normal.jpg",
@@ -100,7 +106,7 @@ for folder in ("Textures", "Skyboxes"):
             raise SystemExit(f"Expected Texture2D textureShape: 1 in {path.relative_to(root)}")
 
 # Photo maps used by the world need matching import settings and readable source files.
-for name in ("wooden_rough_planks", "worn_corrugated_iron", "leafy_grass"):
+for name in ("wooden_rough_planks", "worn_corrugated_iron", "leafy_grass", "barn_red_siding"):
     for kind, texture_type, srgb in (("albedo", 0, 1), ("normal", 1, 0)):
         path = root / "Assets/Resources/Textures" / f"{name}_{kind}.jpg"
         meta = Path(str(path) + ".meta")
@@ -114,7 +120,7 @@ for name in ("wooden_rough_planks", "worn_corrugated_iron", "leafy_grass"):
             raise SystemExit(f"Invalid JPEG: {path.relative_to(root)}")
 
 # Verify the scanned prop geometry and the linear RGBA channel-packed maps exist.
-for name in ("tool_cart", "tree_stump_01"):
+for name in ("tool_cart", "tree_stump_01", "barrel_03"):
     obj = (root / "Assets/Resources/Models" / f"{name}.obj").read_text(encoding="utf-8")
     for prefix in ("v ", "vt ", "vn ", "f "):
         if not any(line.startswith(prefix) for line in obj.splitlines()):
