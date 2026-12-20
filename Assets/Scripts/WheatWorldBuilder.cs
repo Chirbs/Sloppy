@@ -272,10 +272,21 @@ namespace OrchardShift
             ground.transform.position = new Vector3(0f, -.04f, 80f);
             ground.transform.localScale = new Vector3(60f, 1f, 60f);
             ground.GetComponent<Renderer>().sharedMaterial = Textured("Textures/leafy_grass_albedo", Color.white, .05f, new Vector2(140f, 140f));
-            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 110f), new Vector3(5f, .08f, 340f), roadMaterial, false);
+            // The east lane runs alongside even the fully expanded field, connecting
+            // to a yard south of its open end. Keep all surfaces out of the crop bed.
+            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 150f), new Vector3(5f, .08f, 430f), roadMaterial, false);
             road.transform.SetParent(worldRoot, true);
-            var apron = CreateBox("Concrete work yard", new Vector3(0f, -.08f, -5f), new Vector3(40f, .16f, 24f), concreteMaterial, false);
+            var apron = CreateBox("Farm work yard", new Vector3(0f, -.08f, -11f), new Vector3(50f, .16f, 22f), concreteMaterial, false);
             apron.transform.SetParent(worldRoot, true);
+            var barnTrackMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(6f, 3f));
+            var barnTrack = CreateBox("Barn access track", new Vector3(-35f, -.015f, 2.5f), new Vector3(20.2f, .07f, 11f), barnTrackMaterial, false);
+            barnTrack.transform.SetParent(worldRoot, true);
+            // A service lane wraps the barn to reach the grain bin without driving
+            // through the building, field or harvest-unloading area.
+            var serviceLane = CreateBox("Barn rear service lane", new Vector3(-47f, -.015f, 15f), new Vector3(6f, .07f, 26f), barnTrackMaterial, false);
+            serviceLane.transform.SetParent(worldRoot, true);
+            var binApproach = CreateBox("Grain bin approach", new Vector3(-42f, -.014f, 24f), new Vector3(10f, .07f, 5f), barnTrackMaterial, false);
+            binApproach.transform.SetParent(worldRoot, true);
         }
 
         // ------------------------------------------------------------------ field
@@ -585,7 +596,8 @@ namespace OrchardShift
         {
             var machine = new GameObject("Combine harvester — locked upgrade");
             machine.transform.SetParent(worldRoot, false);
-            machine.transform.position = new Vector3(29f, 0f, 16f);
+            // Park beside the yard with the header facing the open field entrance.
+            machine.transform.position = new Vector3(14f, 0f, -10f);
             machine.AddComponent<Rigidbody>();
             var vehicleCollider = machine.AddComponent<BoxCollider>();
             // Hull bottom lines up with the wheel contact plane so the body
@@ -655,7 +667,7 @@ namespace OrchardShift
         {
             var barn = new GameObject("Weathered red barn");
             barn.transform.SetParent(worldRoot, false);
-            barn.transform.position = new Vector3(-36f, 0f, 33f);
+            barn.transform.position = new Vector3(-36f, 0f, 13f);
             // Face the entrance and the initial player approach from the farmyard.
             barn.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             var trim = Textured("Textures/wooden_rough_planks_albedo", new Color(.82f, .80f, .72f), .12f, Vector2.one);
@@ -742,7 +754,7 @@ namespace OrchardShift
         {
             var root = new GameObject("Galvanized farm grain bin");
             root.transform.SetParent(worldRoot, false);
-            root.transform.position = new Vector3(-26.2f, 0f, 33f);
+            root.transform.position = new Vector3(-36f, 0f, 28f);
             var bin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             bin.name = "Corrugated steel bin";
             bin.transform.SetParent(root.transform, false);
@@ -785,9 +797,9 @@ namespace OrchardShift
         {
             string[] names = { "rock_07", "rock_09" };
             Vector3[] positions = {
-                new Vector3(-29f, 0f, -7f), new Vector3(-31f, 0f, 1f),
-                new Vector3(32f, 0f, -14f), new Vector3(34f, 0f, 11f),
-                new Vector3(-30f, 0f, 24f), new Vector3(35f, 0f, 37f)
+                new Vector3(-49f, 0f, -11f), new Vector3(-48f, 0f, 40f),
+                new Vector3(38f, 0f, -20f), new Vector3(43f, 0f, 17f),
+                new Vector3(-49f, 0f, 65f), new Vector3(39f, 0f, 76f)
             };
             for (int type = 0; type < names.Length; type++)
             {
@@ -814,11 +826,11 @@ namespace OrchardShift
         // are converted from glTF ARM to URP metallic/occlusion/smoothness on disk.
         private void CreateScannedFarmProps()
         {
-            PlaceScannedProp("tool_cart", new Vector3(-23f, 0f, -10f), 25f, 1f);
+            PlaceScannedProp("tool_cart", new Vector3(-40f, 0f, 5f), 25f, 1f);
             PlaceScannedProp("barrel_03", new Vector3(-17.6f, 0f, -6.2f), 28f, 1f);
             PlaceScannedProp("barrel_03", new Vector3(-16.6f, 0f, -6.6f), 165f, .95f);
-            PlaceScannedProp("tree_stump_01", new Vector3(33f, 0f, -21f), 60f, 1f);
-            PlaceScannedProp("tree_stump_01", new Vector3(-33f, 0f, 17f), 165f, .8f);
+            PlaceScannedProp("tree_stump_01", new Vector3(44f, 0f, -27f), 60f, 1f);
+            PlaceScannedProp("tree_stump_01", new Vector3(-54f, 0f, 5f), 165f, .8f);
         }
 
         private void PlaceScannedProp(string name, Vector3 position, float angle, float scale)
@@ -856,19 +868,23 @@ namespace OrchardShift
             var greens = new[] { canopyA, canopyB, canopyC };
             var spots = new List<Vector3>();
             for (float z = -26f; z < 270f; z += 26f)
-                spots.Add(new Vector3(34f + (float)random.NextDouble() * 10f, 0f, z + (float)random.NextDouble() * 8f));
+            {
+                float x = 34f + (float)random.NextDouble() * 10f;
+                float zz = z + (float)random.NextDouble() * 8f;
+                if (!IsBuiltArea(x, zz)) spots.Add(new Vector3(x, 0f, zz));
+            }
             for (float z = -16f; z < 210f; z += 27f)
             {
                 float x = -30f - (float)random.NextDouble() * 12f;
                 float zz = z + (float)random.NextDouble() * 8f;
-                if (IsBarnArea(x, zz)) continue;
+                if (IsBuiltArea(x, zz)) continue;
                 spots.Add(new Vector3(x, 0f, zz));
             }
             for (float x = -48f; x <= 48f; x += 16f)
             {
                 float xx = x + (float)random.NextDouble() * 6f;
                 float zz = -32f - (float)random.NextDouble() * 12f;
-                if (IsBarnArea(xx, zz)) continue;
+                if (IsBuiltArea(xx, zz)) continue;
                 spots.Add(new Vector3(xx, 0f, zz));
             }
             // Limit full-mesh trees pending a target-hardware profile. Keep the
@@ -1003,9 +1019,9 @@ namespace OrchardShift
         {
             var bales = new[]
             {
-                new Vector3(-25f, .62f, -5f),
-                new Vector3(-23.6f, .62f, -2.6f),
-                new Vector3(-26.4f, .62f, -2.2f)
+                new Vector3(-41.6f, .62f, 2.5f),
+                new Vector3(-39.5f, .62f, 1f),
+                new Vector3(-42f, .62f, -.4f)
             };
             foreach (var p in bales)
             {
@@ -1236,15 +1252,14 @@ namespace OrchardShift
         }
 
         private static bool IsBarnArea(float x, float z) =>
-            x > -45f && x < -23.5f && z > 26f && z < 40f;
+            x > -51f && x < -24f && z > -4f && z < 33f;
 
         private static bool IsBuiltArea(float x, float z)
         {
             if (x > -24f && x < 24f && z > 3.5f && z < 380f) return true;   // wheat field, all sizes
-            if (x > -21f && x < 21f && z > -18.5f && z < 7.5f) return true; // concrete apron
-            if (x > 24f && x < 31f && z > -62f && z < 292f) return true;    // access road
-            if (IsBarnArea(x, z)) return true;                                 // barn and silo
-            if (x > -28f && x < -22f && z > -8f && z < -1f) return true;    // hay bales
+            if (x > -26f && x < 26f && z > -23f && z < 1f) return true;     // yard
+            if (x > 24f && x < 31f && z > -66f && z < 366f) return true;    // east lane
+            if (IsBarnArea(x, z)) return true;                                 // barn, bin and track
             float pondDx = (x - 40f) / 9f;
             float pondDz = (z - 2f) / 7f;
             if (pondDx * pondDx + pondDz * pondDz < 1f) return true;        // pond

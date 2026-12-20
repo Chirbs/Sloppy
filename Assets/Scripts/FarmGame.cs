@@ -798,7 +798,8 @@ namespace OrchardShift
         {
             var go = new GameObject("Player — wheat farm first person");
             go.transform.position = new Vector3(0f, 0f, -7.5f);
-            go.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
+            // Frame the nearby barn on the left while still facing the open field.
+            go.transform.rotation = Quaternion.Euler(0f, -12f, 0f);
             var controller = go.AddComponent<CharacterController>();
             controller.height = 1.8f;
             controller.radius = .34f;
