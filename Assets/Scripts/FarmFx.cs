@@ -147,7 +147,7 @@ namespace OrchardShift
             transform.position += Vector3.up * (.6f * Time.deltaTime);
             if (cam == null) cam = Camera.main;
             if (cam != null)
-                transform.rotation = Quaternion.LookRotation(transform.position - cam.position);
+                transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position);
             float t = age / .95f;
             if (t >= 1f)
             {

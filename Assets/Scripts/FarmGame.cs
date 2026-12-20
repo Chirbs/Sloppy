@@ -134,7 +134,7 @@ namespace OrchardShift
             // Let the wheat part around whoever is walking (or riding) through it.
             if (player != null && player.ViewCamera != null)
             {
-                Vector3 listener = player.ViewCamera.position;
+                Vector3 listener = player.ViewCamera.transform.position;
                 Shader.SetGlobalVector("_GoldenFieldPlayerPos", listener);
                 float fieldLength = 20f * (1 + save.fieldLevel) * 4.5f;
                 bool insideCrop = listener.x > -23.5f && listener.x < 23.5f
@@ -221,7 +221,7 @@ namespace OrchardShift
                 {
                     cleanAccum -= take;
                     save.dirtyGrain -= take;
-                    cleanOutAccum += take * save.grainQuality / 100.0;
+                    cleanOutAccum += take * save.grainQuality / 100.0f;
                     long cleaned = (long)cleanOutAccum;
                     cleanOutAccum -= cleaned;
                     if (cleaned > 0) save.cleanGrain += cleaned;
@@ -435,7 +435,7 @@ namespace OrchardShift
         {
             if (player == null || player.ViewCamera == null) return;
             var view = player.ViewCamera;
-            FarmFx.Burst(view.position + view.forward * 1.8f, FloatGold, count, 2.6f, .06f, .85f, Vector3.up * 2.4f);
+            FarmFx.Burst(view.transform.position + view.transform.forward * 1.8f, FloatGold, count, 2.6f, .06f, .85f, Vector3.up * 2.4f);
         }
 
         /// <summary>Called by the controller on each footfall.</summary>
