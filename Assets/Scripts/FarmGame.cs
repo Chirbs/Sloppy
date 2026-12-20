@@ -805,7 +805,9 @@ namespace OrchardShift
             camera.farClipPlane = 600f; // hills ring out to ~550 m and clouds to ~430 m
             camera.allowHDR = true;
             camera.allowMSAA = true;
-            cameraObject.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = true;
+            var cameraData = cameraObject.AddComponent<UniversalAdditionalCameraData>();
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             player = go.AddComponent<FirstPersonController>();
             player.Initialize(this, camera);
             player.SetToolLevel(save.toolLevel);

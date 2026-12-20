@@ -83,7 +83,7 @@ namespace OrchardShift
         private void CreateMaterials()
         {
             wheatAlbedo = Resources.Load<Texture2D>("Textures/wheat_albedo");
-            soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(24f, 24f));
+            soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(140f, 140f));
             concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .15f, new Vector2(8f, 5f));
             woodMaterial = Textured("Textures/weathered_wood_albedo", Color.white, .22f, Vector2.one);
             steelMaterial = Textured("Textures/galvanized_steel_albedo", Color.white, .45f, new Vector2(2f, 2f));
@@ -134,7 +134,7 @@ namespace OrchardShift
             SetSmoothness(stubbleMaterial, .1f);
             if (stubbleMaterial.HasProperty("_WindStrength")) stubbleMaterial.SetFloat("_WindStrength", .3f);
             roofMaterial = Plain(new Color(.48f, .16f, .13f), .4f);
-            hayMaterial = Plain(new Color(.76f, .63f, .28f), .3f);
+            hayMaterial = Textured("Textures/wheat_albedo", new Color(.86f, .80f, .60f), .18f, new Vector2(2f, 2f));
             waterMaterial = Plain(new Color(.13f, .25f, .29f), .95f);
             waterMaterial.SetFloat("_Metallic", .15f);
             hillMaterial = Plain(new Color(.33f, .40f, .26f), .05f);
@@ -177,6 +177,8 @@ namespace OrchardShift
                 enableInstancing = true,
                 mainTexture = Resources.Load<Texture2D>(resource)
             };
+            if (material.mainTexture == null)
+                Debug.LogWarning("Missing Texture2D resource: " + resource);
             material.mainTextureScale = tiling;
             var normalPath = resource.Replace("_albedo", "_normal");
             var normal = Resources.Load<Texture2D>(normalPath);
@@ -209,6 +211,10 @@ namespace OrchardShift
                 sky.SetFloat("_Mapping", 1f);
                 sky.SetFloat("_Rotation", 170f);
                 RenderSettings.skybox = sky;
+            }
+            else
+            {
+                Debug.LogWarning("Panoramic sky unavailable: check the wheatfield_dawn texture import and Skybox/Panoramic shader.");
             }
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(.55f, .62f, .70f);
@@ -283,7 +289,7 @@ namespace OrchardShift
                         color = Color.white,
                         enableInstancing = true
                     };
-                    bedMaterial.mainTextureScale = new Vector2(48f, 8f);
+                    bedMaterial.mainTextureScale = new Vector2(10f, 1f);
                     var wheatNormal = Resources.Load<Texture2D>("Textures/wheat_normal");
                     if (wheatNormal != null)
                     {
@@ -897,7 +903,7 @@ namespace OrchardShift
                         float d = dx * dx + dy * dy;
                         if (d < 1f) density += (1f - d) * (1f - d);
                     }
-                    float alpha = Mathf.Clamp01((density - .28f) * 1.5f);
+                    float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(density * .35f)) * .55f;
                     pixels[y * width + x] = new Color32(255, 252, 246, (byte)(alpha * 255f));
                 }
             }

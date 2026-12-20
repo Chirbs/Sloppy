@@ -54,6 +54,13 @@ for relative in required_files:
     if not path.is_file() or path.stat().st_size == 0:
         raise SystemExit(f"Missing or empty Unity project file: {relative}")
 
+# All runtime-loaded photographic textures must import as Texture2D, not cubemaps.
+for folder in ("Textures", "Skyboxes"):
+    for path in (root / "Assets/Resources" / folder).glob("*.meta"):
+        text = path.read_text(encoding="utf-8")
+        if "  textureShape: 1\n" not in text:
+            raise SystemExit(f"Expected Texture2D textureShape: 1 in {path.relative_to(root)}")
+
 # Catch truncated source files without pretending to replace a Unity compiler.
 for path in (root / "Assets").rglob("*.cs"):
     text = path.read_text(encoding="utf-8")

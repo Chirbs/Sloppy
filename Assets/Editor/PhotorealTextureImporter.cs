@@ -11,6 +11,7 @@ public sealed class PhotorealTextureImporter : AssetPostprocessor
         string file = Path.GetFileNameWithoutExtension(assetPath);
         if (assetPath.Contains("/Textures/") && file.EndsWith("_normal"))
         {
+            importer.textureShape = TextureImporterShape.Texture2D;
             importer.textureType = TextureImporterType.NormalMap;
             importer.sRGBTexture = false;
             importer.mipmapEnabled = true;
@@ -21,6 +22,7 @@ public sealed class PhotorealTextureImporter : AssetPostprocessor
         }
         else if (assetPath.Contains("/Textures/") && file.EndsWith("_albedo"))
         {
+            importer.textureShape = TextureImporterShape.Texture2D;
             importer.textureType = TextureImporterType.Default;
             importer.sRGBTexture = true;
             importer.mipmapEnabled = true;
@@ -31,6 +33,7 @@ public sealed class PhotorealTextureImporter : AssetPostprocessor
         }
         else if (assetPath.Contains("/Skyboxes/"))
         {
+            importer.textureShape = TextureImporterShape.Texture2D;
             importer.textureType = TextureImporterType.Default;
             importer.sRGBTexture = true;
             importer.mipmapEnabled = false;
