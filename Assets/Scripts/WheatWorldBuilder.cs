@@ -59,6 +59,7 @@ namespace OrchardShift
             CreateCombineHarvester();
             CreateBarn();
             CreateScannedRocks();
+            CreateScannedFarmProps();
             CreateTrees();
             CreateHayAndCrates();
             CreatePowerLines();
@@ -687,7 +688,8 @@ namespace OrchardShift
             gables.AddComponent<MeshFilter>().sharedMesh = gableMesh;
             gables.AddComponent<MeshRenderer>().sharedMaterial = barnSidingMaterial;
 
-            var door = CreateBox("Barn door", Vector3.zero, new Vector3(3.6f, 4.8f, .3f), Plain(new Color(.24f, .15f, .09f), .2f), false);
+            var doorMaterial = Textured("Textures/wooden_rough_planks_albedo", new Color(.55f, .46f, .35f), .16f, new Vector2(1f, 2f));
+            var door = CreateBox("Barn door", Vector3.zero, new Vector3(3.6f, 4.8f, .3f), doorMaterial, false);
             door.transform.SetParent(barn.transform, false);
             door.transform.localPosition = new Vector3(-2.5f, 2.4f, 5.05f);
             var loft = CreateBox("Loft opening", Vector3.zero, new Vector3(2.2f, 1.9f, .3f), Plain(new Color(.10f, .07f, .05f), .1f), false);
@@ -742,6 +744,44 @@ namespace OrchardShift
                     foreach (var renderer in rock.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = material;
                 }
             }
+        }
+
+        // Photo-scanned CC0 props. Texture channels
+        // are converted from glTF ARM to URP metallic/occlusion/smoothness on disk.
+        private void CreateScannedFarmProps()
+        {
+            PlaceScannedProp("tool_cart", new Vector3(-23f, 0f, -10f), 25f, 1f);
+            PlaceScannedProp("tree_stump_01", new Vector3(33f, 0f, -21f), 60f, 1f);
+            PlaceScannedProp("tree_stump_01", new Vector3(-33f, 0f, 17f), 165f, .8f);
+        }
+
+        private void PlaceScannedProp(string name, Vector3 position, float angle, float scale)
+        {
+            var prefab = Resources.Load<GameObject>("Models/" + name);
+            if (prefab == null)
+            {
+                Debug.LogWarning("Missing scanned model: " + name);
+                return;
+            }
+            var material = Textured("Textures/" + name + "_albedo", Color.white, 1f, Vector2.one);
+            var mask = Resources.Load<Texture2D>("Textures/" + name + "_mask");
+            if (mask != null)
+            {
+                material.SetTexture("_MetallicGlossMap", mask);
+                material.SetTexture("_OcclusionMap", mask);
+                material.SetFloat("_Metallic", 1f);
+                material.SetFloat("_Smoothness", 1f);
+                material.SetFloat("_OcclusionStrength", 1f);
+                material.EnableKeyword("_METALLICSPECGLOSSMAP");
+                material.EnableKeyword("_OCCLUSIONMAP");
+            }
+            else Debug.LogWarning("Missing PBR mask: " + name);
+            var instance = UnityEngine.Object.Instantiate(prefab, worldRoot);
+            instance.name = "Poly Haven " + name;
+            instance.transform.position = position;
+            instance.transform.rotation = Quaternion.Euler(0f, angle, 0f);
+            instance.transform.localScale = Vector3.one * scale;
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = material;
         }
 
         private void CreateTrees()

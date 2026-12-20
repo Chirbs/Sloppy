@@ -30,6 +30,14 @@ required_files = [
     "Assets/Editor/PhotorealTextureImporter.cs",
     "Assets/Editor/BuildWindows.cs",
     "Assets/Resources/Skyboxes/wheatfield_dawn.jpg",
+    "Assets/Resources/Models/tool_cart.obj",
+    "Assets/Resources/Textures/tool_cart_albedo.jpg",
+    "Assets/Resources/Textures/tool_cart_normal.jpg",
+    "Assets/Resources/Textures/tool_cart_mask.png",
+    "Assets/Resources/Models/tree_stump_01.obj",
+    "Assets/Resources/Textures/tree_stump_01_albedo.jpg",
+    "Assets/Resources/Textures/tree_stump_01_normal.jpg",
+    "Assets/Resources/Textures/tree_stump_01_mask.png",
     "Assets/Resources/Models/rock_07.obj",
     "Assets/Resources/Models/rock_09.obj",
     "Assets/Resources/Textures/rock_07_albedo.jpg",
@@ -86,6 +94,24 @@ for name in ("wooden_rough_planks", "worn_corrugated_iron", "leafy_grass"):
         data = path.read_bytes()
         if not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
             raise SystemExit(f"Invalid JPEG: {path.relative_to(root)}")
+
+# Verify the scanned prop geometry and the linear RGBA channel-packed maps exist.
+for name in ("tool_cart", "tree_stump_01"):
+    obj = (root / "Assets/Resources/Models" / f"{name}.obj").read_text(encoding="utf-8")
+    for prefix in ("v ", "vt ", "vn ", "f "):
+        if not any(line.startswith(prefix) for line in obj.splitlines()):
+            raise SystemExit(f"Missing {prefix!r} in {name}.obj")
+    for kind, typ, srgb, extension in (("albedo", 0, 1, "jpg"), ("normal", 1, 0, "jpg"), ("mask", 0, 0, "png")):
+        texture = root / "Assets/Resources/Textures" / f"{name}_{kind}.{extension}"
+        meta = Path(str(texture) + ".meta")
+        text = meta.read_text(encoding="utf-8") if meta.is_file() else ""
+        if f"  textureType: {typ}\n" not in text or f"    sRGBTexture: {srgb}\n" not in text:
+            raise SystemExit(f"Incorrect texture metadata: {meta.relative_to(root)}")
+        data = texture.read_bytes()
+        if extension == "png" and not (data.startswith(b"\x89PNG\r\n\x1a\n") and data[25] == 6):
+            raise SystemExit(f"Expected an RGBA PNG mask: {texture.relative_to(root)}")
+        if extension == "jpg" and not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
+            raise SystemExit(f"Invalid JPEG: {texture.relative_to(root)}")
 
 # Catch truncated source files without pretending to replace a Unity compiler.
 for path in (root / "Assets").rglob("*.cs"):
