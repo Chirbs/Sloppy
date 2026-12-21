@@ -87,6 +87,22 @@ namespace OrchardShift
         private GameObject sky;
         private GameObject tractorShadow;
         private GaCollider tractorCollider;
+        private GaCombine combine;
+        private GameObject combineShadow;
+        private GaCollider combineCollider;
+
+        // Grain economy + driving state
+        private int grain;
+        private readonly int[] tiers = new int[4]; // boots, arm, sickle, basket
+        private bool tractorOwned;
+        private bool combineOwned;
+        private GaLandmark? driving;
+        private float driveSpeed;
+        private float driveYaw;
+        private float camOrbitYaw;
+        private float camOrbitPitch = 0.34f;
+        private float lastGrainSaveAt = -10f;
+        private float lastChimeAt = -10f;
         private GaCatmullRom tractorTrack;
 
         private readonly Dictionary<GaLandmark, bool> flags = new Dictionary<GaLandmark, bool>();
@@ -183,6 +199,7 @@ namespace OrchardShift
                 UpdateProgress();
             };
             field.OnTileComplete = tile => OnTileHarvested(tile);
+            LoadGrain();
             GaVegetation.MakeGrass(scene);
 
             house = GaStructures.MakeHouse(scene, mats);
@@ -190,6 +207,7 @@ namespace OrchardShift
             barn = GaStructures.MakeBarn(scene, mats);
             GaStructures.MakeSilo(scene, mats);
             tractor = GaProps.MakeTractor(scene, mats);
+            combine = GaVehicles.MakeCombine(scene, mats);
             hay = GaProps.MakeHay(scene, mats);
             shed = GaStructures.MakeShed(scene, mats);
             balloon = GaProps.MakeBalloon(scene, mats);
@@ -212,6 +230,7 @@ namespace OrchardShift
             spawnPos = V(0f, GaData.TerrainY(0f, 40f), 40f);
             player.Teleport(spawnPos, spawnYaw, spawnPitch);
             BuildHand(player.Cam.transform);
+            ApplyUpgrades();
             RegisterColliders();
 
             hayRollBaseY = hay.Roll.transform.localEulerAngles.y;
@@ -236,6 +255,7 @@ namespace OrchardShift
             hud.SetHint(DefaultHint());
             hud.SetCrosshair(false, false);
             tractorCollider.Center = tractor.Root.transform.position;
+            if (combineCollider != null) combineCollider.Center = combine.Root.transform.position;
         }
 
         private void SoftShadows(Transform scene)
@@ -245,8 +265,16 @@ namespace OrchardShift
             var siloInfo = GaData.Info(GaLandmark.Silo);
             var windInfo = GaData.Info(GaLandmark.Windmill);
             var shedInfo = GaData.Info(GaLandmark.Shed);
+            gazePoints.Add(new GazePoint
+            {
+                Id = GaLandmark.Combine,
+                Point = () => combine.Root.transform.position + Vector3.up * 1.8f,
+                Range = 12f,
+                CosLimit = cos20,
+            });
             var hayInfo = GaData.Info(GaLandmark.Hay);
             var tractorInfo = GaData.Info(GaLandmark.Tractor);
+            var combineInfo = GaData.Info(GaLandmark.Combine);
             GaWorldBuilder.SoftShadow(scene, art.Shadow, barnInfo.X, barnInfo.Z, 18f, 12f, 0.50f);
             GaWorldBuilder.SoftShadow(scene, art.Shadow, houseInfo.X, houseInfo.Z + 1f, 14f, 12f, 0.50f);
             GaWorldBuilder.SoftShadow(scene, art.Shadow, siloInfo.X, siloInfo.Z, 7f, 5f, 0.48f);
@@ -254,6 +282,7 @@ namespace OrchardShift
             GaWorldBuilder.SoftShadow(scene, art.Shadow, shedInfo.X, shedInfo.Z, 10f, 7.5f, 0.45f);
             GaWorldBuilder.SoftShadow(scene, art.Shadow, hayInfo.X + 1f, hayInfo.Z, 6f, 3.5f, 0.5f);
             tractorShadow = GaWorldBuilder.SoftShadow(scene, art.Shadow, tractorInfo.X, tractorInfo.Z, 5.4f, 3.5f, 0.62f);
+            combineShadow = GaWorldBuilder.SoftShadow(scene, art.Shadow, combineInfo.X, combineInfo.Z, 8.5f, 6f, 0.55f);
         }
 
         private void BuildLights()
@@ -442,6 +471,14 @@ namespace OrchardShift
                 Dynamic = true,
             };
             player.Colliders.Add(tractorCollider);
+            combineCollider = new GaCollider
+            {
+                Center = combine.Root.transform.position,
+                Radius = 2.2f,
+                IsCircle = true,
+                Dynamic = true,
+            };
+            player.Colliders.Add(combineCollider);
         }
 
         private void BuildMarkerPoints()
@@ -512,6 +549,7 @@ namespace OrchardShift
             hud.OnHarvestMode = () => { SetHarvestMode(true); RelockIfPlaying(); };
             hud.OnOpenMap = () => { hud.CloseDialogs(); hud.OpenMapDialog(); UnlockCursor(); };
             hud.OnOpenHelp = () => { hud.CloseDialogs(); hud.OpenHelpDialog(); UnlockCursor(); };
+            hud.OnShopItem = id => BuyItem(id);
             hud.OnPhotoToggle = () => SetPhoto(!photo);
             hud.OnExitPhoto = () => SetPhoto(false);
             hud.OnPhotoCapture = () => CapturePhoto();
@@ -546,6 +584,11 @@ namespace OrchardShift
 
         private string ActionLabel(GaLandmark id)
         {
+            if (id == GaLandmark.Shed) return "Open workbench";
+            if (id == GaLandmark.Tractor)
+                return driving == id ? "Hop out" : tractorOwned ? "Drive the tractor" : "Buy at the workbench";
+            if (id == GaLandmark.Combine)
+                return driving == id ? "Hop out" : combineOwned ? "Drive the combine" : "Buy at the workbench";
             var info = GaData.Info(id);
             return IsFlag(id) && !string.IsNullOrEmpty(info.Alternate) ? info.Alternate : info.Action;
         }
@@ -758,9 +801,11 @@ namespace OrchardShift
             }
             if (id == GaLandmark.Silo)
             {
-                Notify("Grain store", $"{field.HarvestedEars} of {GaData.WheatTotal} ears stored.", true);
+                Notify("Grain store", $"{field.HarvestedEars} of {GaData.WheatTotal} ears stored. You carry {FormatNum(grain)} grain.", true);
                 return;
             }
+            if (id == GaLandmark.Shed) { OpenShop(); return; }
+            if (id == GaLandmark.Tractor || id == GaLandmark.Combine) { VehicleAct(id); return; }
             bool next = !IsFlag(id);
             flags[id] = next;
             Interact(id, next);
@@ -869,7 +914,13 @@ namespace OrchardShift
 
         private void OnTileHarvested(int tile)
         {
-            SaveHarvested();
+            grain += Mathf.RoundToInt(GaData.StalksPerTile * (1f + 0.5f * tiers[3]));
+            if (time - lastGrainSaveAt > 1.5f)
+            {
+                lastGrainSaveAt = time;
+                SaveHarvested();
+                SaveGrain();
+            }
             UpdateProgress();
             RefreshMapPlots(false);
             PatchBurst(tile);
@@ -878,8 +929,9 @@ namespace OrchardShift
                 sound.Chime(true);
                 Notify("Harvest complete!", $"All {GaData.WheatTotal} ears are in the silo.", true);
             }
-            else
+            else if (time - lastChimeAt > 0.6f)
             {
+                lastChimeAt = time;
                 sound.Chime(false);
             }
         }
@@ -1056,6 +1108,404 @@ namespace OrchardShift
             return x * x * (3f - 2f * x);
         }
 
+        // ---------- Grain, upgrades and the workbench ----------
+
+        private const string GrainKey = "golden-acres-grain-v1";
+        private static readonly int[] BootsPrices = { 150, 600, 2000 };
+        private static readonly int[] ArmPrices = { 200, 800, 2500 };
+        private static readonly int[] SicklePrices = { 250, 1000, 3000 };
+        private static readonly int[] BasketPrices = { 300, 1200, 4000 };
+        private const int TractorPrice = 8000;
+        private const int CombinePrice = 40000;
+
+        private static string FormatNum(int value)
+        {
+            string digits = value.ToString();
+            var sb = new System.Text.StringBuilder(digits.Length + digits.Length / 3);
+            for (int i = 0; i < digits.Length; i++)
+            {
+                if (i > 0 && (digits.Length - i) % 3 == 0) sb.Append(' ');
+                sb.Append(digits[i]);
+            }
+            return sb.ToString();
+        }
+
+        private void LoadGrain()
+        {
+            try
+            {
+                string saved = PlayerPrefs.GetString(GrainKey, "");
+                if (saved.Length == 0) return;
+                grain = Mathf.Max(0, GrainInt(saved, "grain", 0));
+                tiers[0] = Mathf.Clamp(GrainInt(saved, "boots", 0), 0, 3);
+                tiers[1] = Mathf.Clamp(GrainInt(saved, "arm", 0), 0, 3);
+                tiers[2] = Mathf.Clamp(GrainInt(saved, "sickle", 0), 0, 3);
+                tiers[3] = Mathf.Clamp(GrainInt(saved, "basket", 0), 0, 3);
+                tractorOwned = GrainInt(saved, "tractor", 0) != 0;
+                combineOwned = GrainInt(saved, "combine", 0) != 0;
+            }
+            catch { /* Storage can be disabled. */ }
+        }
+
+        private void SaveGrain()
+        {
+            try
+            {
+                string json = "{\"grain\":" + grain +
+                              ",\"boots\":" + tiers[0] +
+                              ",\"arm\":" + tiers[1] +
+                              ",\"sickle\":" + tiers[2] +
+                              ",\"basket\":" + tiers[3] +
+                              ",\"tractor\":" + (tractorOwned ? 1 : 0) +
+                              ",\"combine\":" + (combineOwned ? 1 : 0) + "}";
+                PlayerPrefs.SetString(GrainKey, json);
+                PlayerPrefs.Save();
+            }
+            catch { /* Storage can be disabled. */ }
+        }
+
+        private static int GrainInt(string json, string key, int fallback)
+        {
+            int ki = json.IndexOf("\"" + key + "\"", StringComparison.Ordinal);
+            if (ki < 0) return fallback;
+            int start = json.IndexOf(':', ki);
+            if (start < 0) return fallback;
+            start++;
+            while (start < json.Length && json[start] == ' ') start++;
+            int val = 0;
+            bool neg = false;
+            bool any = false;
+            while (start < json.Length && (char.IsDigit(json[start]) || json[start] == '-'))
+            {
+                if (json[start] == '-') neg = true;
+                else { val = val * 10 + (json[start] - '0'); any = true; }
+                start++;
+            }
+            return any ? (neg ? -val : val) : fallback;
+        }
+
+        private void ApplyUpgrades()
+        {
+            if (player != null) player.SpeedMultiplier = 1f + 0.2f * tiers[0];
+            if (field != null)
+            {
+                float armMul = 1f + 0.35f * tiers[1];
+                field.PullDurationSeconds = 0.55f / armMul;
+                field.PullStaggerSeconds = 0.045f / armMul;
+                field.PullReachMeters = 3.4f + 0.7f * tiers[2];
+                field.PullFallbackMeters = 2.2f + 0.6f * tiers[2];
+            }
+        }
+
+        private void OpenShop()
+        {
+            RefreshShop();
+            hud.OpenShopDialog();
+            UnlockCursor();
+        }
+
+        private void RefreshShop()
+        {
+            var entries = new List<GaHud.ShopEntry>
+            {
+                UpgradeEntry(tiers[0], BootsPrices, t => $"Walk speed +{20 * (t + 1)}%  •  level {t}/3"),
+                UpgradeEntry(tiers[1], ArmPrices, t => $"Pull speed +{Mathf.RoundToInt(35f * (t + 1))}%  •  level {t}/3"),
+                UpgradeEntry(tiers[2], SicklePrices, t => $"Reach {(3.4f + 0.7f * (t + 1)).ToString("0.0")} m  •  level {t}/3"),
+                UpgradeEntry(tiers[3], BasketPrices, t => $"Grain yield x{(1f + 0.5f * (t + 1)).ToString("0.0")}  •  level {t}/3"),
+                VehicleEntry(tractorOwned, TractorPrice, "Drive it yourself with WASD"),
+                VehicleEntry(combineOwned, CombinePrice, "Auto-harvests tiles at the header"),
+            };
+            hud.RefreshShop(grain, entries);
+        }
+
+        private GaHud.ShopEntry UpgradeEntry(int tier, int[] prices, Func<int, string> subtitle)
+        {
+            var e = new GaHud.ShopEntry { Subtitle = subtitle(tier) };
+            if (tier >= 3)
+            {
+                e.PriceText = "—";
+                e.ButtonText = "MAX";
+                e.CanBuy = false;
+            }
+            else
+            {
+                e.PriceText = FormatNum(prices[tier]);
+                e.ButtonText = "BUY";
+                e.CanBuy = grain >= prices[tier];
+            }
+            return e;
+        }
+
+        private GaHud.ShopEntry VehicleEntry(bool owned, int price, string subtitle)
+        {
+            var e = new GaHud.ShopEntry { Subtitle = owned ? "Owned — press E beside it to drive" : subtitle };
+            if (owned)
+            {
+                e.PriceText = "—";
+                e.ButtonText = "OWNED";
+                e.CanBuy = false;
+            }
+            else
+            {
+                e.PriceText = FormatNum(price);
+                e.ButtonText = "BUY";
+                e.CanBuy = grain >= price;
+            }
+            return e;
+        }
+
+        private void BuyItem(string id)
+        {
+            switch (id)
+            {
+                case "boots": BuyUpgrade(0, BootsPrices, "Swift Boots"); break;
+                case "arm": BuyUpgrade(1, ArmPrices, "Strong Arms"); break;
+                case "sickle": BuyUpgrade(2, SicklePrices, "Wide Sickle"); break;
+                case "basket": BuyUpgrade(3, BasketPrices, "Grain Basket"); break;
+                case "tractor":
+                    if (!tractorOwned && grain >= TractorPrice)
+                    {
+                        grain -= TractorPrice;
+                        tractorOwned = true;
+                        SaveGrain();
+                        sound.Chime(true);
+                        Notify("Tractor purchased!", "Walk up to it and press E to drive.", true);
+                    }
+                    break;
+                case "combine":
+                    if (!combineOwned && grain >= CombinePrice)
+                    {
+                        grain -= CombinePrice;
+                        combineOwned = true;
+                        SaveGrain();
+                        sound.Chime(true);
+                        Notify("Combine purchased!", "Drive it through the wheat and the header does the rest.", true);
+                    }
+                    break;
+            }
+            RefreshShop();
+        }
+
+        private void BuyUpgrade(int index, int[] prices, string name)
+        {
+            int tier = tiers[index];
+            if (tier >= 3 || grain < prices[tier]) return;
+            grain -= prices[tier];
+            tiers[index]++;
+            ApplyUpgrades();
+            SaveGrain();
+            sound.Chime(true);
+            Notify(name + " upgraded", "Level " + tiers[index] + " of 3.", true);
+        }
+
+        // ---------- Driving ----------
+
+        private void VehicleAct(GaLandmark kind)
+        {
+            if (driving.HasValue) return;
+            bool owned = kind == GaLandmark.Tractor ? tractorOwned : combineOwned;
+            if (owned) EnterDriving(kind);
+            else OpenShop();
+        }
+
+        private Transform VehicleRoot(GaLandmark kind) =>
+            kind == GaLandmark.Tractor ? tractor.Root.transform : combine.Root.transform;
+
+        private void EnterDriving(GaLandmark kind)
+        {
+            driving = kind;
+            driveSpeed = 0f;
+            driveYaw = VehicleRoot(kind).eulerAngles.y * Mathf.Deg2Rad;
+            camOrbitYaw = 0f;
+            camOrbitPitch = 0.34f;
+            field.CancelPulls();
+            sound.Chime(false);
+            Notify(kind == GaLandmark.Tractor ? "Tractor started" : "Combine started",
+                "WASD to drive • E to hop out", false);
+        }
+
+        private void ExitDriving()
+        {
+            if (!driving.HasValue) return;
+            var kind = driving.Value;
+            driving = null;
+            var root = VehicleRoot(kind);
+            var fwd = root.TransformDirection(new Vector3(-1f, 0f, 0f));
+            fwd.y = 0f;
+            fwd.Normalize();
+            var right = Vector3.Cross(fwd, Vector3.up);
+            var exitPos = root.position + right * (kind == GaLandmark.Combine ? 3.4f : 2.6f);
+            exitPos.y = GaData.TerrainY(exitPos.x, exitPos.z);
+            player.Teleport(exitPos, Mathf.Atan2(fwd.x, fwd.z), 0f);
+            field.CancelPulls();
+            fieldTraveling = true;
+            SaveHarvested();
+            SaveGrain();
+            Notify(kind == GaLandmark.Tractor ? "Tractor parked" : "Combine parked", "", false);
+        }
+
+        private void UpdateDriving(float dt)
+        {
+            var kind = driving.Value;
+            bool isCombine = kind == GaLandmark.Combine;
+            var root = VehicleRoot(kind);
+            float maxSpeed = isCombine ? 6.5f : 8.5f;
+            float throttle = (Input.GetKey(KeyCode.W) ? 1f : 0f) - (Input.GetKey(KeyCode.S) ? 0.65f : 0f);
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) throttle *= 1.3f;
+            throttle = Mathf.Clamp(throttle, -1f, 1f);
+            float rate = throttle != 0f ? 4.5f : 9f;
+            driveSpeed = Mathf.MoveTowards(driveSpeed, throttle * maxSpeed, rate * dt);
+            float steer = (Input.GetKey(KeyCode.A) ? 1f : 0f) - (Input.GetKey(KeyCode.D) ? 1f : 0f);
+            float speedSign = driveSpeed < -0.01f ? -1f : 1f;
+            float turn = (isCombine ? 1.05f : 1.5f) * Mathf.Clamp01(Mathf.Abs(driveSpeed) / 2.5f) * speedSign;
+            driveYaw += steer * turn * dt;
+            root.rotation = Quaternion.Euler(0f, Deg(driveYaw), 0f);
+
+            var fwd = root.TransformDirection(new Vector3(-1f, 0f, 0f));
+            fwd.y = 0f;
+            fwd.Normalize();
+            var pos = root.position + fwd * (driveSpeed * dt);
+            pos.y = GaData.TerrainY(pos.x, pos.z);
+            pos = ResolveVehicleCollisions(pos, isCombine ? 1.7f : 1.35f, kind);
+            root.position = pos;
+
+            var wheels = isCombine ? combine.Wheels : tractor.Wheels;
+            for (int i = 0; i < wheels.Count; i++)
+            {
+                var wheel = wheels[i];
+                var we = wheel.Group.transform.localEulerAngles;
+                we.z += driveSpeed / wheel.Radius * dt * Mathf.Rad2Deg;
+                wheel.Group.transform.localEulerAngles = we;
+            }
+            if (isCombine)
+            {
+                if (Mathf.Abs(driveSpeed) > 0.3f)
+                {
+                    var re = combine.Reel.transform.localEulerAngles;
+                    re.z += dt * 150f;
+                    combine.Reel.transform.localEulerAngles = re;
+                    CombineHarvest(pos, fwd);
+                }
+                if (combineShadow != null)
+                {
+                    combineShadow.transform.position = V(pos.x, pos.y + 0.035f, pos.z);
+                    combineShadow.transform.rotation = Quaternion.Euler(-90f, 0f, Deg(-driveYaw));
+                }
+            }
+            else if (tractorShadow != null)
+            {
+                tractorShadow.transform.position = V(pos.x, pos.y + 0.035f, pos.z);
+                tractorShadow.transform.rotation = Quaternion.Euler(-90f, 0f, Deg(-driveYaw));
+            }
+
+            // The player avatar rides along (minimap/compass follow).
+            player.transform.position = pos;
+
+            // Chase camera with mouse orbit.
+            camOrbitYaw -= Input.GetAxis("Mouse X") * 0.85f * Mathf.Deg2Rad;
+            camOrbitPitch = Mathf.Clamp(camOrbitPitch + Input.GetAxis("Mouse Y") * 0.85f * Mathf.Deg2Rad, 0.06f, 1.15f);
+            if (Input.GetKey(KeyCode.LeftArrow)) camOrbitYaw += 1.7f * dt;
+            if (Input.GetKey(KeyCode.RightArrow)) camOrbitYaw -= 1.7f * dt;
+            if (Input.GetKey(KeyCode.UpArrow)) camOrbitPitch = Mathf.Clamp(camOrbitPitch + 1.1f * dt, 0.06f, 1.15f);
+            if (Input.GetKey(KeyCode.DownArrow)) camOrbitPitch = Mathf.Clamp(camOrbitPitch - 1.1f * dt, 0.06f, 1.15f);
+            var orbitFwd = Quaternion.AngleAxis(camOrbitYaw * Mathf.Rad2Deg, Vector3.up) * fwd;
+            float dist = isCombine ? 9.5f : 7.5f;
+            var desired = pos + Vector3.up * (1.6f + dist * Mathf.Sin(camOrbitPitch)) - orbitFwd * (dist * Mathf.Cos(camOrbitPitch));
+            var cam = player.Cam;
+            float a = 1f - Mathf.Exp(-8f * dt);
+            cam.transform.position = Vector3.Lerp(cam.transform.position, desired, a);
+            var lookTarget = pos + Vector3.up * 1.7f + fwd * 3f;
+            cam.transform.rotation = Quaternion.LookRotation(lookTarget - cam.transform.position);
+        }
+
+        private Vector3 ResolveVehicleCollisions(Vector3 pos, float radius, GaLandmark self)
+        {
+            for (int i = 0; i < player.Colliders.Count; i++)
+            {
+                var col = player.Colliders[i];
+                if (col.Dynamic &&
+                    ((self == GaLandmark.Tractor && col == tractorCollider) ||
+                     (self == GaLandmark.Combine && col == combineCollider)))
+                    continue;
+                if (col.IsCircle)
+                {
+                    float dx = pos.x - col.Center.x;
+                    float dz = pos.z - col.Center.z;
+                    float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                    float minDist = col.Radius + radius;
+                    if (dist < minDist && dist > 1e-4f)
+                    {
+                        pos.x = col.Center.x + dx / dist * minDist;
+                        pos.z = col.Center.z + dz / dist * minDist;
+                    }
+                }
+                else
+                {
+                    float cos = Mathf.Cos(-col.YawRad);
+                    float sin = Mathf.Sin(-col.YawRad);
+                    float rx = pos.x - col.Center.x;
+                    float rz = pos.z - col.Center.z;
+                    float lx = rx * cos + rz * sin;
+                    float lz = -rx * sin + rz * cos;
+                    float cx = Mathf.Clamp(lx, -col.HalfExtents.x, col.HalfExtents.x);
+                    float cz = Mathf.Clamp(lz, -col.HalfExtents.y, col.HalfExtents.y);
+                    if (Mathf.Abs(lx - cx) < 1e-6f && Mathf.Abs(lz - cz) < 1e-6f)
+                    {
+                        float penX = col.HalfExtents.x - Mathf.Abs(lx);
+                        float penZ = col.HalfExtents.y - Mathf.Abs(lz);
+                        if (penX < penZ) lx = Mathf.Sign(lx == 0f ? 1f : lx) * (col.HalfExtents.x + radius);
+                        else lz = Mathf.Sign(lz == 0f ? 1f : lz) * (col.HalfExtents.y + radius);
+                    }
+                    else
+                    {
+                        float dx = lx - cx;
+                        float dz = lz - cz;
+                        float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                        if (dist < radius && dist > 1e-6f)
+                        {
+                            lx = cx + dx / dist * radius;
+                            lz = cz + dz / dist * radius;
+                        }
+                        else continue;
+                    }
+                    pos.x = col.Center.x + lx * cos - lz * sin;
+                    pos.z = col.Center.z + lx * sin + lz * cos;
+                }
+            }
+            return pos;
+        }
+
+        private void CombineHarvest(Vector3 pos, Vector3 fwd)
+        {
+            var right = Vector3.Cross(fwd, Vector3.up);
+            var center = pos + fwd * 3.3f;
+            int r0 = int.MaxValue, r1 = int.MinValue, c0 = int.MaxValue, c1 = int.MinValue;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                var corner = center + right * (2.3f * sx) + fwd * (1.1f * sz);
+                int r = Mathf.FloorToInt((corner.z - GaData.FieldBack) / GaData.TileSize);
+                int c = Mathf.FloorToInt((corner.x - GaData.FieldLeft(corner.z)) / GaData.TileSize);
+                r0 = Mathf.Min(r0, r); r1 = Mathf.Max(r1, r);
+                c0 = Mathf.Min(c0, c); c1 = Mathf.Max(c1, c);
+            }
+            r0 = Mathf.Clamp(r0, 0, GaData.CropRows - 1);
+            r1 = Mathf.Clamp(r1, 0, GaData.CropRows - 1);
+            c0 = Mathf.Clamp(c0, 0, GaData.CropColumns - 1);
+            c1 = Mathf.Clamp(c1, 0, GaData.CropColumns - 1);
+            for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
+            {
+                int tile = r * GaData.CropColumns + c;
+                if (!field.IsTileFree(tile)) continue;
+                var tc = GaData.CropCenter(tile);
+                var rel = new Vector3(tc.x - center.x, 0f, tc.y - center.z);
+                if (Mathf.Abs(Vector3.Dot(rel, right)) > 2.3f || Mathf.Abs(Vector3.Dot(rel, fwd)) > 1.1f) continue;
+                if (field.HarvestTileInstant(tile))
+                    StrawBurstAt(new Vector3(tc.x, 0.8f, tc.y), 3);
+            }
+        }
+
         // ---------- Particles ----------
 
         private static readonly uint[] StrawPalette = { 0xf9ca65u, 0xe8a644u, 0xffdfa1u, 0xc8973fu };
@@ -1215,7 +1665,7 @@ namespace OrchardShift
             hayPos.z = hayRollBaseZ;
             hay.Roll.transform.position = hayPos;
 
-            if (IsFlag(GaLandmark.Tractor))
+            if (IsFlag(GaLandmark.Tractor) && !tractorOwned && !driving.HasValue)
             {
                 traveled += dt * 1.43f;
                 float u = (traveled / tractorTrack.Length) % 1f;
@@ -1261,6 +1711,14 @@ namespace OrchardShift
 
         private void UpdateGaze()
         {
+            if (driving.HasValue)
+            {
+                pullTile = -1;
+                hovered = null;
+                SetPromptText("E — Hop out");
+                SetHintText("WASD to drive • Mouse to look around");
+                return;
+            }
             pullTile = -1;
             hovered = null;
 
@@ -1317,6 +1775,7 @@ namespace OrchardShift
 
         private void InteractPressed()
         {
+            if (driving.HasValue) return;
             if (pullTile >= 0)
             {
                 StartPullTile(pullTile);
@@ -1393,16 +1852,17 @@ namespace OrchardShift
 
             bool playing = started && !dialogOpen;
             bool locked = CursorLocked;
-            bool lookEnabled = playing && (locked || photo);
-            bool moveEnabled = playing && locked && !photo;
+            bool lookEnabled = playing && (locked || photo) && !driving.HasValue;
+            bool moveEnabled = playing && locked && !photo && !driving.HasValue;
             player.UpdatePlayer(dt, lookEnabled, moveEnabled);
+            if (driving.HasValue) UpdateDriving(dt);
 
             sky.transform.position = cam.transform.position;
 
             field.Update(cam, dt, fieldTraveling);
             fieldTraveling = false;
-            UpdateHand(dt, playing && locked && !photo);
-            if (playing && locked && !photo && !field.IsPulling &&
+            UpdateHand(dt, playing && locked && !photo && !driving.HasValue);
+            if (playing && locked && !photo && !driving.HasValue && !field.IsPulling &&
                 (Input.GetMouseButton(0) || Input.GetKey(KeyCode.E)) &&
                 field.TryGetPullTile(cam.transform.position, player.Forward3D, out var heldTile, out _))
             {
@@ -1443,7 +1903,11 @@ namespace OrchardShift
             }
             if (!dialogOpen)
             {
-                if (Input.GetKeyDown(KeyCode.E) && playing && locked && !photo) InteractPressed();
+                if (Input.GetKeyDown(KeyCode.E) && playing && locked && !photo)
+                {
+                    if (driving.HasValue) ExitDriving();
+                    else InteractPressed();
+                }
                 if (Input.GetKeyDown(KeyCode.M))
                 {
                     hud.CloseDialogs();

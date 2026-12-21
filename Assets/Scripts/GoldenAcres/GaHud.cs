@@ -147,10 +147,34 @@ namespace OrchardShift
         private GameObject helpReseedButton;
         private GaLandmark? selectedLandmark;
 
+        // Workbench shop
+        private GameObject shopDialog;
+        private Text shopBalance;
+        private readonly List<ShopRowUi> shopRows = new List<ShopRowUi>();
+        public Action<string> OnShopItem;
+
+        private sealed class ShopRowUi
+        {
+            public string Id;
+            public Text Price;
+            public Text Subtitle;
+            public Text ButtonLabel;
+            public Button Button;
+        }
+
+        /// <summary>One shop row's display state, filled by GaGame.</summary>
+        public sealed class ShopEntry
+        {
+            public string Subtitle = "";
+            public string PriceText = "";
+            public string ButtonText = "BUY";
+            public bool CanBuy;
+        }
+
         private int lastScreenW;
         private int lastScreenH;
 
-        public bool IsDialogOpen => (mapDialog != null && mapDialog.activeSelf) || (helpDialog != null && helpDialog.activeSelf);
+        public bool IsDialogOpen => (mapDialog != null && mapDialog.activeSelf) || (helpDialog != null && helpDialog.activeSelf) || (shopDialog != null && shopDialog.activeSelf);
         public bool IsPhotoMode { get; private set; }
 
         public static GaIcon IconFor(GaLandmark id)
@@ -1522,6 +1546,7 @@ namespace OrchardShift
 
             mapDialog = BuildMapDialog(parent);
             helpDialog = BuildHelpDialog(parent);
+            shopDialog = BuildShopDialog(parent);
             RefreshPlots();
         }
 
@@ -1824,6 +1849,96 @@ namespace OrchardShift
             return dialog;
         }
 
+        private GameObject BuildShopDialog(Transform parent)
+        {
+            var dialog = DialogShell(parent, out var content, 520f);
+            dialog.name = "ShopDialog";
+            DialogHeader(content, "WORKSHOP", "Farm workbench", "Spend your grain on upgrades and machinery.", CloseDialogsAction);
+            AddSpacer(content, 8f);
+
+            var balRow = MakeRect(content, "BalanceRow");
+            var ble = balRow.gameObject.AddComponent<LayoutElement>();
+            ble.preferredHeight = 22f;
+            var blg = balRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            blg.spacing = 8f;
+            blg.childAlignment = TextAnchor.MiddleLeft;
+            blg.childControlWidth = false;
+            blg.childControlHeight = false;
+            blg.childForceExpandWidth = false;
+            blg.childForceExpandHeight = false;
+            MakeIcon(balRow, GaIcon.Wheat, 16f, Gold);
+            shopBalance = MakeText(balRow, dm, 13, Gold, "0 grain");
+
+            AddSpacer(content, 10f);
+            ShopRow(content, "boots", GaIcon.Move, "Swift Boots");
+            ShopRow(content, "arm", GaIcon.Pointer, "Strong Arms");
+            ShopRow(content, "sickle", GaIcon.Wheat, "Wide Sickle");
+            ShopRow(content, "basket", GaIcon.Boxes, "Grain Basket");
+            ShopRow(content, "tractor", GaIcon.Tractor, "Tractor");
+            ShopRow(content, "combine", GaIcon.Tractor, "Combine Harvester");
+            return dialog;
+        }
+
+        private void ShopRow(RectTransform parent, string id, GaIcon icon, string title)
+        {
+            var row = MakeRect(parent, "ShopRow");
+            var le = row.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 52f;
+            le.minHeight = 52f;
+            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 10f;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+            MakeIcon(row, icon, 24f, Gold);
+
+            var col = MakeRect(row, "Col");
+            var cle = col.gameObject.AddComponent<LayoutElement>();
+            cle.preferredWidth = 200f;
+            var vlg = col.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 1f;
+            vlg.childControlWidth = false;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = false;
+            vlg.childForceExpandHeight = false;
+            var titleText = MakeText(col, dm, 14, Ink, title);
+            titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tle = titleText.gameObject.AddComponent<LayoutElement>();
+            tle.flexibleWidth = 1f;
+            tle.minWidth = 0f;
+            var sub = MakeText(col, dm, 11, new Color(0.78f, 0.74f, 0.66f), "");
+            sub.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var sle2 = sub.gameObject.AddComponent<LayoutElement>();
+            sle2.flexibleWidth = 1f;
+            sle2.minWidth = 0f;
+
+            var spacer = MakeRect(row, "Spacer");
+            var sle = spacer.gameObject.AddComponent<LayoutElement>();
+            sle.flexibleWidth = 1f;
+            sle.minWidth = 4f;
+
+            var price = MakeText(row, dm, 13, Gold, "");
+            price.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            var btn = MakeGlassButton(row, 8, 92f, 32f);
+            var btnText = MakeText(btn.Root.transform, dm, 12, Ink, "BUY", TextAnchor.MiddleCenter);
+            Stretch(btnText.rectTransform, 0f);
+            btnText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            string capturedId = id;
+            btn.Button.onClick.AddListener(() => OnShopItem?.Invoke(capturedId));
+
+            shopRows.Add(new ShopRowUi
+            {
+                Id = id,
+                Price = price,
+                Subtitle = sub,
+                ButtonLabel = btnText,
+                Button = btn.Button
+            });
+        }
+
         private void HelpRow(RectTransform parent, GaIcon icon, string label, string value)
         {
             var row = MakeRect(parent, "HelpRow");
@@ -2005,6 +2120,11 @@ namespace OrchardShift
             {
                 var drt = helpDialog.GetComponent<RectTransform>();
                 drt.sizeDelta = new Vector2(Mathf.Min(405f, w - 32f), drt.sizeDelta.y);
+            }
+            if (shopDialog != null)
+            {
+                var drt = shopDialog.GetComponent<RectTransform>();
+                drt.sizeDelta = new Vector2(Mathf.Min(520f, w - 32f), drt.sizeDelta.y);
             }
 
             UpdateProgressVisual();
@@ -2251,6 +2371,28 @@ namespace OrchardShift
             HighlightLandmarkList();
         }
 
+        public void OpenShopDialog()
+        {
+            if (shopDialog == null) return;
+            shopDialog.SetActive(true);
+            if (dimmer != null) dimmer.SetActive(true);
+        }
+
+        /// <summary>Updates balance + rows (entries in BuildShopDialog order).</summary>
+        public void RefreshShop(int grain, List<ShopEntry> entries)
+        {
+            if (shopBalance != null) shopBalance.text = FormatNumber(grain) + " grain";
+            for (int i = 0; i < shopRows.Count && i < entries.Count; i++)
+            {
+                var row = shopRows[i];
+                var e = entries[i];
+                row.Subtitle.text = e.Subtitle;
+                row.Price.text = e.PriceText;
+                row.ButtonLabel.text = e.ButtonText;
+                row.Button.interactable = e.CanBuy;
+            }
+        }
+
         public void OpenHelpDialog()
         {
             if (helpDialog == null) return;
@@ -2269,6 +2411,7 @@ namespace OrchardShift
             bool any = IsDialogOpen;
             if (mapDialog != null) mapDialog.SetActive(false);
             if (helpDialog != null) helpDialog.SetActive(false);
+            if (shopDialog != null) shopDialog.SetActive(false);
             if (dimmer != null) dimmer.SetActive(false);
             return any;
         }
