@@ -1,21 +1,42 @@
 # Golden Acres
 
-Golden Acres is a Three.js farm inspired by the supplied screenshots. Its landmarks are modeled in 3D, with a distant valley backdrop, warm evening light, and a wind-swept wheat field.
+Интерактивная 3D-ферма на React, TypeScript и Three.js. Поле содержит **4 194 304 процедурных колоса** на площади **26,2144 га**. Здания, техника и интерактивные объекты смоделированы в 3D; долина используется как дальний фон.
 
-## Run it
+## Запуск
 
 ```sh
 npm install
 npm run dev
 ```
 
-Run `npm run build` for a production build.
+Для сборки: `npm run build`. Проверка типов: `npx tsc --noEmit`. Просмотр production-сборки: `npm run preview`.
 
-## Explore the farm
+Проверка всех 4 194 304 координат и формата сохранения:
 
-- Drag to orbit, scroll or pinch to zoom, and right-drag to pan. Arrow keys orbit the camera, and `R` restores the opening view.
-- Click wheat to collect a sheaf. All 24 patches can be harvested, and progress is saved in the current browser.
-- Click a landmark to inspect and operate it. Use the map (`M`) to find landmarks and move the camera to them.
-- Open photo mode (`P`) to capture a clean PNG from the current camera. Press `Esc` to exit.
+```sh
+npx esbuild tests/field.test.ts --bundle --platform=node --format=esm --outfile=.tmp/field.test.mjs
+node .tmp/field.test.mjs
+```
 
-WebGL 2 is required for the live 3D view. The illustrated preview, map, and harvest controls remain available if WebGL is unavailable.
+## Поле
+
+- 256 × 256 участков по 2 × 2 м, 64 колоса в каждом. Один клик собирает один участок, а не одно растение.
+- Генерация по постоянному seed, стриминг чанков 8 × 8 м, два детальных LOD и дальний покров. Одновременно не создаются миллионы `Mesh`.
+- Одна GPU-маска урожая применяется ко всем уровням детализации. Убранное место остается убранным после разгрузки чанка.
+- Прогресс сохраняется в `golden-acres-field-v2` как битовая карта: 8 КиБ до Base64/JSON. Старое сохранение маленького поля не перезаписывается.
+
+## Управление
+
+- Перетаскивание: орбитальный обзор. Колесо/щипок: приближение. Правая кнопка/два пальца: панорамирование.
+- WASD: перемещение камеры; Shift: ускорение. Сейчас это свободная камера, без персонажа и коллизий.
+- Клик: собрать 64 колоса или осмотреть объект. 1/2: осмотр/жатва.
+- M: карта. «Всё поле» позволяет выбрать любую точку. «Панорама поля» показывает весь масштаб.
+- H: подробное руководство. P: экспорт PNG. R: исходный ракурс без сброса урожая. Esc: выйти из фоторежима или закрыть окно.
+
+## Подробная инструкция
+
+[Руководство на русском, 19 глав](src/content/3d-game-guide.ru.md): все текущие действия, устройство поля, затем поэтапное добавление персонажа, физики, инвентаря, выращивания, техники, экономики, сохранений, оптимизации и публикации. Оно доступно в приложении по **H → Разработка**; кнопка «Скачать .md» сохраняет полную копию.
+
+Инструкция отделяет реализованный прототип от будущих игровых систем. Управляемый трактор, экономика, инвентарь и физический персонаж пока не реализованы.
+
+WebGL 2 нужен для живой 3D-сцены. Если он недоступен, остаются иллюстрированное превью, карта, инструкция и счетчик жатвы.

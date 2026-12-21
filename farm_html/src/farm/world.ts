@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { loadArt, makeGrass, makeGround, makeMaterials, makeSky, makeTrees, makeWheat, shadowTexture, softShadow } from './art';
-import { CROP_TOTAL, cropAt, cropCenter, FARM, MARKERS, random, type Hit, type LandmarkId, type MarkerId, type ViewState } from './data';
+import { loadArt, makeGrass, makeGround, makeMaterials, makeSky, makeTrees, shadowTexture, softShadow, terrainY } from './art';
+import { cropAt, cropCenter, FARM, FIELD_BACK, FIELD_FRONT, FIELD_RIGHT, fieldLeft, fieldRight, MARKERS, random, type FieldQuality, type FieldStats, type Hit, type LandmarkId, type MarkerId, type ViewState } from './data';
+import { createWheatField } from './field';
 import { box, standard, V } from './mesh';
 import { makeBalloon, makeFences, makeFlowers, makeHay, makeTractor, makeTrough } from './props';
 import { makeBarn, makeBarnyardDetails, makeHouse, makeShed, makeSilo, makeWindmill } from './structures';
@@ -10,6 +11,7 @@ type Callbacks = {
   hit: (hit: Hit | null) => void;
   hover: (hit: Hit | null) => void;
   view: (view: ViewState) => void;
+  stats: (stats: FieldStats) => void;
   marker: (id: MarkerId, x: number, y: number, visible: boolean) => void;
   lost: () => void;
 };
@@ -17,6 +19,10 @@ type Callbacks = {
 export type FarmWorld = {
   focus: (id: LandmarkId) => void;
   resetView: () => void;
+  overview: () => void;
+  travelTo: (x: number, z: number) => void;
+  setQuality: (quality: FieldQuality) => void;
+  setPaused: (paused: boolean) => void;
   setHarvested: (set: Set<number>) => void;
   harvestBurst: (index: number) => void;
   interact: (id: LandmarkId, active: boolean) => void;
@@ -45,7 +51,7 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const gpu = gl.getExtension('WEBGL_debug_renderer_info');
   const software = gpu ? /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL))) : false;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 0.86 : 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, software ? 0.75 : 1.5));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
@@ -53,13 +59,14 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   const canvas = renderer.domElement;
-  canvas.setAttribute('aria-label', 'Interactive 3D farm. Drag to orbit, scroll to zoom, and click to interact.');
+  canvas.setAttribute('aria-label', 'Интерактивная 3D-ферма. Перетаскивайте для обзора, WASD для перемещения, клик для взаимодействия.');
   canvas.tabIndex = 0;
   host.append(canvas);
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog(0xa9a58c, 59, 150);
-  const camera = new T.PerspectiveCamera(46.4, 1, 0.16, 263);
+  const fog = new T.Fog(0xa9a58c, 170, 1050);
+  scene.fog = fog;
+  const camera = new T.PerspectiveCamera(46.4, 1, 0.16, 2400);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.082;
@@ -69,10 +76,10 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
   controls.enablePan = true;
   controls.screenSpacePanning = false;
   controls.minDistance = 6.8;
-  controls.maxDistance = 75;
+  controls.maxDistance = 880;
   controls.minPolarAngle = 0.24;
   controls.maxPolarAngle = Math.PI / 2 + 0.05;
-  controls.maxTargetRadius = 62;
+  controls.maxTargetRadius = 1050;
   controls.cursor.set(0, 2.9, -0.8);
   canvas.style.cursor = 'grab';
   const homePosition = () => host.clientWidth / Math.max(1, host.clientHeight) < 0.76 ? V(4.0, 5.72, 28.5) : V(-1.8, 5.93, 25.95);
@@ -102,7 +109,7 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
   const sky = makeSky(scene, art.valley);
   makeGround(scene);
   const mats = makeMaterials();
-  const { ripePatches, cutPatches } = makeWheat(scene, art.wheat, time);
+  const field = createWheatField(scene, art.wheat, time, software || host.clientWidth < 700);
   makeGrass(scene, time);
   const house = makeHouse(scene, mats);
   const windmill = makeWindmill(scene, mats);
@@ -182,7 +189,7 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
     const [object] = ray.intersectObjects(volumes, false);
     if (ray.ray.intersectPlane(fieldSurface, contact)) {
       const crop = cropAt(contact.x, contact.z);
-      if (crop >= 0 && (!object || contact.distanceTo(camera.position) < object.distance)) return { id: 'wheat', crop };
+      if (crop >= 0 && contact.distanceTo(camera.position) < 100 && (!object || contact.distanceTo(camera.position) < object.distance)) return { id: 'wheat', crop };
     }
     return object ? { id: object.object.userData.landmark as LandmarkId } : null;
   }
@@ -260,6 +267,8 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
   const ahead = new T.Vector3();
   let prevView: ViewState | null = null;
   let lastHoverAt = 0;
+  let lastStatsAt = 0;
+  let previousStats = '';
   let lastShadow = 0;
   let shadowDuration = 0;
   let then = performance.now();
@@ -267,6 +276,26 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
   let frameDelay = 0;
   let gpuFence: WebGLSync | null = null;
   let disposed = false;
+  let paused = false;
+  const keys = new Set<string>();
+  const forward = new T.Vector3();
+  const right = new T.Vector3();
+  const movement = new T.Vector3();
+  const up = V(0, 1, 0);
+  const clearKeys = () => keys.clear();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (paused || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+    if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(event.code)) {
+      event.preventDefault();
+      keys.add(event.code);
+      transition = null;
+    }
+  };
+  const onKeyUp = (event: KeyboardEvent) => keys.delete(event.code);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', clearKeys);
 
   function nextFrame(delay = 0) {
     if (delay) frameDelay = window.setTimeout(() => { frameId = requestAnimationFrame(animate); }, delay);
@@ -281,6 +310,7 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
       gl.deleteSync(gpuFence);
       gpuFence = null;
     }
+    if (paused || document.hidden) { then = now; nextFrame(180); return; }
     const elapsed = (now - then) * 0.001;
     const dt = Math.min(0.14, elapsed);
     then = now;
@@ -296,12 +326,36 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
       if (progress >= 1) { transition = null; arrived = true; }
     }
     controls.update();
-    if (camera.position.y < 1.55) {
-      camera.position.y = 1.55;
+    if (keys.size) {
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
+      right.crossVectors(forward, up).normalize();
+      movement.set(0, 0, 0);
+      if (keys.has('KeyW')) movement.add(forward);
+      if (keys.has('KeyS')) movement.sub(forward);
+      if (keys.has('KeyD')) movement.add(right);
+      if (keys.has('KeyA')) movement.sub(right);
+      if (movement.lengthSq() > 0) {
+        movement.normalize().multiplyScalar(dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 48 : 14));
+        const x = T.MathUtils.clamp(camera.position.x + movement.x, -75, FIELD_RIGHT + 55);
+        const z = T.MathUtils.clamp(camera.position.z + movement.z, -80, FIELD_FRONT + (camera.position.y > 70 ? 650 : 55));
+        movement.set(x - camera.position.x, 0, z - camera.position.z);
+        camera.position.add(movement);
+        controls.target.add(movement);
+        controls.update();
+      }
+    }
+    const floor = terrainY(camera.position.x, camera.position.z) + 1.65;
+    if (camera.position.y < floor) {
+      camera.position.y = floor;
       camera.lookAt(controls.target);
     }
     camera.updateMatrixWorld();
     sky.position.copy(camera.position);
+    const aerial = T.MathUtils.smoothstep(camera.position.y, 65, 180);
+    fog.near = T.MathUtils.lerp(170, 1250, aerial);
+    fog.far = T.MathUtils.lerp(1050, 3200, aerial);
 
     spin = T.MathUtils.damp(spin, flags.windmill ? 0 : 0.51, 2.4, dt);
     windmill.rotor.rotation.z -= spin * dt * motion;
@@ -379,6 +433,7 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
     }
     dustAttribute.needsUpdate = true;
 
+    field.update(camera, t, transition !== null || keys.size > 0);
     renderer.render(scene, camera);
     if (software) {
       gpuFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -392,12 +447,18 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
       v.copy(point).project(camera);
       const x = (v.x + 1) * w / 2;
       const y = (1 - v.y) * h / 2;
-      callbacks.marker(id, x, y, inFront && x > 36 && x < w - 36 && y > 65 && y < h - 105);
+      callbacks.marker(id, x, y, inFront && point.distanceTo(camera.position) < 115 && x > 36 && x < w - 36 && y > 65 && y < h - 105);
     }
-    const view = { x: camera.position.x, z: camera.position.z, heading: Math.atan2(ahead.x, -ahead.z) * 180 / Math.PI };
+    const view = { x: camera.position.x, z: camera.position.z, heading: Math.atan2(ahead.x, -ahead.z) * 180 / Math.PI, altitude: camera.position.y };
     if (arrived || !prevView || Math.hypot(view.x - prevView.x, view.z - prevView.z) > 0.16 || Math.abs(view.heading - prevView.heading) > 0.46) {
       callbacks.view(view);
       prevView = view;
+    }
+    if (now - lastStatsAt > 700) {
+      const stats = field.getStats();
+      const snapshot = JSON.stringify(stats);
+      if (snapshot !== previousStats) { callbacks.stats(stats); previousStats = snapshot; }
+      lastStatsAt = now;
     }
     if (!down && lastPoint && now - lastHoverAt > 80) {
       setHover(sample(lastPoint.x, lastPoint.y));
@@ -422,6 +483,14 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
 
   return {
     resetView: () => fly(homePosition(), homeTarget()),
+    overview: () => fly(V(285, 510, 930), V(245, .8, 245)),
+    travelTo(x, z) {
+      const targetZ = T.MathUtils.clamp(z, FIELD_BACK + 1, FIELD_FRONT - 1);
+      const targetX = T.MathUtils.clamp(x, fieldLeft(targetZ) + 1, fieldRight(targetZ) - 1);
+      fly(V(targetX + .8, 5.5, Math.min(FIELD_FRONT + 30, targetZ + 14)), V(targetX, 1.25, targetZ));
+    },
+    setQuality: (quality) => field.setQuality(quality),
+    setPaused(value) { paused = value; keys.clear(); },
     focus(id) {
       const { x, z } = FARM[id];
       if (id === 'wheat') fly(V(6.1, 4.6, 23.65), V(4.9, 1.53, 7.21));
@@ -434,13 +503,7 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
         fly(V(xx + 2.65, distant ? 5.28 : 3.17, zz + (distant ? 18.2 : 9.4)), V(xx, distant ? (id === 'silo' ? 4.37 : 3.20) : 1.25, zz));
       }
     },
-    setHarvested(set) {
-      for (let i = 0; i < CROP_TOTAL; i++) {
-        const cut = set.has(i);
-        ripePatches[i].visible = !cut;
-        cutPatches[i].visible = cut;
-      }
-    },
+    setHarvested: (set) => field.setHarvested(set),
     harvestBurst,
     interact(id, active) {
       flags[id] = active;
@@ -476,6 +539,10 @@ export async function createFarm(host: HTMLElement, callbacks: Callbacks, signal
       if (gpuFence) gl.deleteSync(gpuFence);
       observer.disconnect();
       controls.dispose();
+      field.dispose();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointermove', onMove);

@@ -1,6 +1,5 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CROP_COLUMNS, CROP_ROWS, CROP_TOTAL, cropAt, FIELD_BACK, FIELD_FRONT, FIELD_RIGHT, fieldLeft, random } from './data';
+import { cropAt, FIELD_BACK, FIELD_FRONT, FIELD_WIDTH, fieldRight, fieldLeft, random } from './data';
 import { batch, cylinder, group, mesh, pole, standard, V } from './mesh';
 
 function canvas(w: number, h: number) {
@@ -199,13 +198,14 @@ export function makeSky(parent: T.Scene, valley: T.Texture) {
         #include <colorspace_fragment>
       }`,
   });
-  const sky = mesh(parent, new T.SphereGeometry(222, 48, 32), material);
+  const sky = mesh(parent, new T.SphereGeometry(1900, 48, 32), material);
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   return sky;
 }
 
 export function terrainY(x: number, z: number) {
+  if (z >= FIELD_BACK - 1 && z <= FIELD_FRONT + 4 && x >= fieldLeft(z) - 5 && x <= fieldRight(z) + 5) return 0;
   const radius = Math.max(Math.abs(x) - 24, -z - 21, z - 37, 0);
   const weight = Math.min(1, radius / 19);
   return weight * (2.0 + 1.55 * Math.sin(x * 0.075 + z * 0.07) + 1.55 * Math.cos(z * 0.115 - x * 0.055));
@@ -236,7 +236,7 @@ function groundMap(soil: boolean) {
 export function makeGround(parent: T.Scene) {
   const grassMap = groundMap(false);
   const grass = standard(0xffffff, { map: grassMap, vertexColors: true });
-  const geo = new T.PlaneGeometry(322, 322, 142, 142).rotateX(-Math.PI / 2);
+  const geo = new T.PlaneGeometry(1500, 1500, 180, 180).rotateX(-Math.PI / 2).translate(250, 0, 250);
   const pos = geo.getAttribute('position');
   const uv = geo.getAttribute('uv');
   const colors: number[] = [];
@@ -253,16 +253,22 @@ export function makeGround(parent: T.Scene) {
   geo.computeVertexNormals();
   mesh(parent, geo, grass).receiveShadow = true;
 
+  const horizon = new T.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2).translate(250, -0.11, 250);
+  const hp = horizon.getAttribute('position');
+  const hu = horizon.getAttribute('uv');
+  for (let i = 0; i < hp.count; i++) hu.setXY(i, hp.getX(i) * .22, hp.getZ(i) * .22);
+  mesh(parent, horizon, standard(0xdbd1b6, { map: grassMap }));
+
   const soilMap = groundMap(true);
   const soil = standard(0xa07a4c, { map: soilMap, vertexColors: true });
-  const field = new T.PlaneGeometry(1, 1, 92, 60).rotateX(-Math.PI / 2);
+  const field = new T.PlaneGeometry(1, 1, 128, 128).rotateX(-Math.PI / 2);
   const fp = field.getAttribute('position');
   const fu = field.getAttribute('uv');
   const fc: number[] = [];
   for (let i = 0; i < fp.count; i++) {
     const z = FIELD_BACK + (fp.getZ(i) + 0.5) * (FIELD_FRONT - FIELD_BACK);
     const l = fieldLeft(z);
-    const x = l + (fp.getX(i) + 0.5) * (FIELD_RIGHT - l);
+    const x = l + (fp.getX(i) + 0.5) * FIELD_WIDTH;
     const furrow = Math.cos(x * 12.8 + Math.sin(z * 1.6) * 0.17);
     fp.setXYZ(i, x, 0.018 + furrow * 0.009, z);
     fu.setXY(i, x * 0.52, z * 0.44);
@@ -330,8 +336,8 @@ function pathMesh(parent: T.Scene, material: T.Material, points: T.Vector3[], wi
   road.receiveShadow = true;
 }
 
-function breeze(mat: T.Material, time: { value: number }, scale: number, wheat: boolean) {
-  mat.customProgramCacheKey = () => wheat ? 'breeze-wheat' : 'breeze-grass';
+function breeze(mat: T.Material, time: { value: number }, scale: number) {
+  mat.customProgramCacheKey = () => 'breeze-grass';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.farmTime = time;
     shader.vertexShader = `uniform float farmTime;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `
@@ -339,72 +345,10 @@ function breeze(mat: T.Material, time: { value: number }, scale: number, wheat: 
       vec3 root = instanceMatrix[3].xyz;
       float gust = sin(farmTime * 1.23 + root.x * .41 + root.z * .19) * .70 + sin(farmTime * 2.15 + root.z * 1.11) * .20;
       float flex = pow(max(0.0, position.y), 1.65);
-      transformed.x += flex * (${scale.toFixed(3)} * gust + ${wheat ? '0.095' : '0.002'});
+      transformed.x += flex * (${scale.toFixed(3)} * gust + 0.002);
       transformed.z += flex * (${(scale * 0.53).toFixed(3)} * gust - 0.025);
     `);
-    if (wheat) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-      #include <map_fragment>
-      diffuseColor.rgb *= mix(vec3(.29, .29, .21), vec3(1.16, 1.03, .84), smoothstep(0.0, .94, vMapUv.y));
-    `);
   };
-}
-
-export function makeWheat(parent: T.Scene, map: T.Texture, time: { value: number }) {
-  const rng = random(1019);
-  const stems = new T.PlaneGeometry(0.299, 1.36, 1, 2).translate(0, 0.68, 0);
-  const cross = stems.clone().rotateY(Math.PI * 0.49);
-  const wheat = mergeGeometries([stems, cross]);
-  cross.dispose();
-  const mat = new T.MeshBasicMaterial({ map, alphaTest: 0.27, side: T.DoubleSide, toneMapped: false, alphaToCoverage: true });
-  breeze(mat, time, 0.118, true);
-  const stubble = new T.ConeGeometry(0.021, 0.23, 3).translate(0, 0.105, 0);
-  const straw = standard(0xb28f4b, { roughness: 1 });
-  const ripePatches: T.InstancedMesh[] = [];
-  const cutPatches: T.InstancedMesh[] = [];
-  const dummy = new T.Object3D();
-  const color = new T.Color();
-  const palette = [0xffeac4, 0xf6c981, 0xffda9c, 0xd9ad63, 0xffe7b4, 0xd0a465, 0xffeacc];
-  for (let i = 0; i < CROP_TOTAL; i++) {
-    const row = Math.floor(i / CROP_COLUMNS);
-    const col = i % CROP_COLUMNS;
-    const gather = (u: number, v: number) => {
-      const z = FIELD_BACK + ((row + v) / CROP_ROWS) * (FIELD_FRONT - FIELD_BACK);
-      const left = fieldLeft(z);
-      return [left + ((col + u) / CROP_COLUMNS) * (FIELD_RIGHT - left), z];
-    };
-    const nu = Math.round(17 - row * 1.85);
-    const nv = 32;
-    const patch = new T.InstancedMesh(row === 0 ? stems : wheat, mat, nu * nv * 2);
-    const cutPatch = new T.InstancedMesh(stubble, straw, 130);
-    let slot = 0;
-    for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) for (let n = 0; n < 2; n++) {
-      const [x, z] = gather((u + rng()) / nu, (v + rng()) / nv);
-      const variant = palette[Math.floor(rng() * palette.length)];
-      const region = 0.91 + Math.sin(z * 0.48 + x * 0.62) * 0.11 + rng() * 0.12;
-      const outskirts = x - fieldLeft(z) < 0.38 || FIELD_RIGHT - x < 0.35 || z - FIELD_BACK < 0.65;
-      const h = (0.56 + Math.pow(rng(), 0.63) * 0.65) * (outskirts ? 0.79 : 1) * (row === 0 ? 0.91 : 1);
-      dummy.position.set(x, 0.004 - rng() * 0.02, z);
-      dummy.scale.set(0.68 + rng() * 0.55, h * region, 0.70 + rng() * 0.55);
-      dummy.rotation.set((rng() - 0.50) * 0.32, rng() * Math.PI * 2, (rng() - 0.52) * 0.38);
-      dummy.updateMatrix();
-      patch.setMatrixAt(slot, dummy.matrix);
-      const shade = 0.8 + rng() * 0.41 + Math.sin(x * 0.51 + z * 0.36) * 0.087;
-      patch.setColorAt(slot++, color.setHex(variant).multiplyScalar(shade));
-    }
-    for (let k = 0; k < cutPatch.count; k++) {
-      const [x, z] = gather(rng(), rng());
-      dummy.position.set(x, 0, z);
-      dummy.scale.set(1, 0.5 + rng() * 0.65, 1);
-      dummy.rotation.set(0, rng() * 6.28, 0.17);
-      dummy.updateMatrix();
-      cutPatch.setMatrixAt(k, dummy.matrix);
-    }
-    parent.add(patch, cutPatch);
-    cutPatch.visible = false;
-    ripePatches.push(patch);
-    cutPatches.push(cutPatch);
-  }
-  return { ripePatches, cutPatches };
 }
 
 export function makeGrass(parent: T.Scene, time: { value: number }) {
@@ -426,7 +370,7 @@ export function makeGrass(parent: T.Scene, time: { value: number }) {
   geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
   geo.computeVertexNormals();
   const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, toneMapped: false });
-  breeze(mat, time, 0.144, false);
+  breeze(mat, time, 0.144);
   const grass = new T.InstancedMesh(geo, mat, 7600);
   const dummy = new T.Object3D();
   const color = new T.Color();
@@ -512,6 +456,7 @@ export function makeTrees(parent: T.Scene, mats: Mats, atlas: T.Texture, shadow:
   }
   for (let i = 0; i < trees.length; i++) {
     const [x, z, h] = trees[i];
+    if (cropAt(x, z) >= 0) continue;
     const tree = i === 0 ? orchard : group(shared, x, terrainY(x, z), z);
     const root = V(0, -0.11, 0);
     const bole = V(-h * 0.032, h * 0.33, h * 0.021);
@@ -553,6 +498,7 @@ export function makeTrees(parent: T.Scene, mats: Mats, atlas: T.Texture, shadow:
     const radius = 34 + rng() * 38;
     const x = Math.sin(angle) * radius;
     const z = Math.cos(angle) * (radius + 5);
+    if (cropAt(x, z) >= 0) continue;
     const y = terrainY(x, z);
     const h = 2.6 + rng() * 5.0;
     cylinder(shared, mats.bark, 0.055, h * 0.041, h * 0.72, x, y + h * 0.34, z, 6);
