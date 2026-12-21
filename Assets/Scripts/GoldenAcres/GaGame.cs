@@ -35,7 +35,7 @@ namespace OrchardShift
             public float CosLimit;
         }
 
-        private const string SaveKey = "golden-acres-harvest-v1";
+        private const string SaveKey = "golden-acres-field-v2";
 
         // Toast copy from farm_html/src/App.tsx.
         private static readonly Dictionary<GaLandmark, string> Alternates = new Dictionary<GaLandmark, string>
@@ -69,7 +69,7 @@ namespace OrchardShift
         private GaHud hud;
         private GaPlayer player;
         private GaSound sound;
-        private GaWheatField field;
+        private GaField field;
         private GaMapArt mapArt;
         private RectTransform canvasRect;
 
@@ -127,23 +127,24 @@ namespace OrchardShift
         private readonly List<GazePoint> gazePoints = new List<GazePoint>();
         private readonly Dictionary<GaLandmark, Vector3> markerPoints = new Dictionary<GaLandmark, Vector3>();
         private GaLandmark? hovered;
-        private GaWheatPatch stalkPatch;
-        private int stalkIndex = -1;
+        private int pullTile = -1;
+        private bool fieldTraveling;
+        private GameObject handRoot;
+        private float lastRustleAt = -10f;
         private string lastHint = "";
         private string lastPrompt = "";
         private bool lastCrosshairVisible;
         private bool lastCrosshairActive;
-        private readonly bool[] plotCut = new bool[GaData.CropTotal];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
         {
-            if (FindFirstObjectByType<GaGame>() == null)
+            if (FindAnyObjectByType<GaGame>() == null)
             {
                 var go = new GameObject("Golden Acres");
                 go.AddComponent<GaGame>();
             }
-            if (FindFirstObjectByType<EventSystem>() == null)
+            if (FindAnyObjectByType<EventSystem>() == null)
             {
                 var go = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             }
@@ -165,8 +166,22 @@ namespace OrchardShift
             sky = GaWorldBuilder.BuildSky(scene, art.Valley);
             GaWorldBuilder.BuildGround(scene);
 
-            bool[] restored = LoadHarvested();
-            field = GaWheatField.Build(scene, art.Wheat, restored);
+            byte[] restored = LoadHarvested();
+            field = GaField.Build(scene, art.Wheat, restored);
+            field.OnEarStart = point =>
+            {
+                if (time - lastRustleAt > 0.07f)
+                {
+                    lastRustleAt = time;
+                    if (sound != null) sound.Rustle();
+                }
+            };
+            field.OnEarPulled = point =>
+            {
+                StrawBurstAt(point, 7);
+                UpdateProgress();
+            };
+            field.OnTileComplete = tile => OnTileHarvested(tile);
             GaVegetation.MakeGrass(scene);
 
             house = GaStructures.MakeHouse(scene, mats);
@@ -195,6 +210,7 @@ namespace OrchardShift
             player = playerGo.AddComponent<GaPlayer>();
             spawnPos = V(0f, GaData.TerrainY(0f, 40f), 40f);
             player.Teleport(spawnPos, spawnYaw, spawnPitch);
+            BuildHand(player.Cam.transform);
             RegisterColliders();
 
             hayRollBaseY = hay.Roll.transform.localEulerAngles.y;
@@ -250,13 +266,11 @@ namespace OrchardShift
             sun.type = LightType.Directional;
             sun.color = HexColor(0xffe4b1u);
             sun.intensity = 2.33f;
-            sun.shadowType = LightShadowType.Soft;
+            sun.shadows = LightShadows.Soft;
             sun.shadowBias = 0.01f;
             sun.shadowNormalBias = 0.05f;
             sun.shadowNearPlane = 1f;
-            sun.shadowFarPlane = 115f;
-
-            // HemisphereLight(0xddecff, 0xa28655, 1.45) + AmbientLight(0xe9d4b9, 0.17).
+                        // HemisphereLight(0xddecff, 0xa28655, 1.45) + AmbientLight(0xe9d4b9, 0.17).
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = HexColor(0xddecffu) * 1.45f;
             RenderSettings.ambientGroundColor = HexColor(0xa28655u) * 1.45f;
@@ -308,7 +322,7 @@ namespace OrchardShift
             renderer.material = GaWorldBuilder.MakeBasicTransparent(
                 new Color(1f, 1f, 1f, 1f), art.Shadow);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadow = false;
+            renderer.receiveShadows = false;
             dustParticles = new ParticleSystem.Particle[count];
             dustSystem.Play();
         }
@@ -333,7 +347,7 @@ namespace OrchardShift
             var positions = new Vector3[verts.Length];
             for (int i = 0; i < verts.Length; i++) positions[i] = verts[i].normalized;
             mesh.SetVertices(positions);
-            mesh.SetIndices(faces, MeshTopology.Triangles, false);
+            mesh.SetIndices(faces, MeshTopology.Triangles, 0);
             mesh.RecalculateNormals();
             return mesh;
         }
@@ -358,7 +372,7 @@ namespace OrchardShift
                 var go = GaGeo.MeshObject(root.transform, mesh, DebrisMaterial(0xf9ca65u));
                 var rend = go.GetComponent<Renderer>();
                 rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rend.receiveShadow = false;
+                rend.receiveShadows = false;
                 go.SetActive(false);
                 debrisPool.Add(go);
             }
@@ -614,7 +628,7 @@ namespace OrchardShift
             rt.Release();
             Destroy(rt);
             string path = Path.Combine(Application.persistentDataPath, "golden-acres.png");
-            File.WriteAllBytes(path, tex.EncodeToPNG());
+            File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
             Destroy(tex);
             SetPhoto(false);
             Notify("Photo saved", "", false);
@@ -634,12 +648,13 @@ namespace OrchardShift
         {
             if (id == GaLandmark.Wheat)
             {
-                if (NearestStalk(out var patch, out int index)) GatherEar(patch, index);
+                var camPos = player.Cam.transform.position;
+                if (field.TryGetPullTile(camPos, player.Forward3D, out var tile, out _)) StartPullTile(tile);
                 return;
             }
             if (id == GaLandmark.Silo)
             {
-                Notify("Grain store", $"{field.HarvestedCount} of {field.TotalStalks} ears stored.", true);
+                Notify("Grain store", $"{field.HarvestedEars} of {GaData.WheatTotal} ears stored.", true);
                 return;
             }
             bool next = !IsFlag(id);
@@ -720,6 +735,8 @@ namespace OrchardShift
                 ? Mathf.Clamp(Mathf.Atan2(look.y - (pos.y + player.EyeHeight), horiz), -1.5f, 1.5f)
                 : 0f;
             player.Teleport(pos, yaw, pitch);
+            if (field != null) field.CancelPulls();
+            fieldTraveling = true;
             SetHarvestMode(id == GaLandmark.Wheat);
             hud.CloseDialogs();
             selected = id;
@@ -731,6 +748,8 @@ namespace OrchardShift
         private void ResetView()
         {
             player.Teleport(spawnPos, spawnYaw, spawnPitch);
+            if (field != null) field.CancelPulls();
+            fieldTraveling = true;
             selected = null;
             hud.HideDetail();
             hud.SetMarkerSelected(null);
@@ -739,94 +758,38 @@ namespace OrchardShift
 
         // ---------- Harvesting ----------
 
-        private void GatherEar(GaWheatPatch patch, int stalkIndex)
+        private void StartPullTile(int tile)
         {
-            if (!field.HarvestStalk(patch, stalkIndex, out var burstPoint)) return;
-            StrawBurstAt(burstPoint, 12);
-            sound.Rustle();
-            SaveHarvested();
-            UpdateProgress();
-
-            bool patchComplete = true;
-            int harvestedInPatch = 0;
-            foreach (var stalk in patch.Stalks)
-            {
-                if (stalk.Harvested) harvestedInPatch++;
-                else patchComplete = false;
-            }
-            bool cut = patch.Stalks.Count > 0 && harvestedInPatch >= Mathf.CeilToInt(patch.Stalks.Count * 0.8f);
-            if (cut && !plotCut[patch.Index])
-            {
-                plotCut[patch.Index] = true;
-                mapArt.SetHarvested(plotCut);
-                hud.RefreshPlots();
-            }
-
-            if (patchComplete)
-            {
-                sound.Chime(true);
-                PatchBurst(patch.Index);
-                if (field.HarvestedCount >= field.TotalStalks)
-                    Notify("Harvest complete!", $"All {field.TotalStalks} ears are in the silo.", true);
-                else
-                    Notify("+1 wheat sheaf", "", true);
-            }
+            field.TryStartPull(tile, player.Cam.transform.position);
         }
 
-        private bool NearestStalk(out GaWheatPatch patch, out int stalkIndex)
+        private void OnTileHarvested(int tile)
         {
-            patch = null;
-            stalkIndex = -1;
-            var camPos = player.Cam.transform.position;
-            float best = 3.5f;
-            foreach (var p in field.Patches)
+            SaveHarvested();
+            UpdateProgress();
+            RefreshMapPlots(false);
+            PatchBurst(tile);
+            if (field.HarvestedEars >= GaData.WheatTotal)
             {
-                float dx = p.Center.x - camPos.x;
-                float dz = p.Center.y - camPos.z;
-                if (dx * dx + dz * dz > 144f) continue;
-                for (int i = 0; i < p.Stalks.Count; i++)
-                {
-                    var stalk = p.Stalks[i];
-                    if (stalk.Harvested) continue;
-                    float dist = Vector3.Distance(GaWheatField.AimPoint(stalk), camPos);
-                    if (dist < best)
-                    {
-                        best = dist;
-                        patch = p;
-                        stalkIndex = i;
-                    }
-                }
+                sound.Chime(true);
+                Notify("Harvest complete!", $"All {GaData.WheatTotal} ears are in the silo.", true);
             }
-            return patch != null;
+            else
+            {
+                sound.Chime(false);
+            }
         }
 
         private void UpdateProgress()
         {
-            bool complete = field.HarvestedCount >= field.TotalStalks;
-            hud.SetProgress(field.HarvestedCount, field.TotalStalks, complete);
+            bool complete = field.HarvestedEars >= GaData.WheatTotal;
+            hud.SetProgress(field.HarvestedEars, GaData.WheatTotal, complete);
         }
 
         private void RefreshMapPlots(bool force)
         {
-            bool changed = force;
-            foreach (var patch in field.Patches)
-            {
-                int harvested = 0;
-                foreach (var stalk in patch.Stalks)
-                    if (stalk.Harvested) harvested++;
-                bool cut = patch.Stalks.Count > 0 &&
-                           harvested >= Mathf.CeilToInt(patch.Stalks.Count * 0.8f);
-                if (cut != plotCut[patch.Index])
-                {
-                    plotCut[patch.Index] = cut;
-                    changed = true;
-                }
-            }
-            if (changed)
-            {
-                mapArt.SetHarvested(plotCut);
-                hud.RefreshPlots();
-            }
+            mapArt.SetHarvested(field.Tiles);
+            hud.RefreshPlots();
         }
 
         private void Reseed()
@@ -838,16 +801,25 @@ namespace OrchardShift
             Notify("The field is ready again.", "", true);
         }
 
-        private bool[] LoadHarvested()
+        /// <summary>Loads the golden-acres-field-v2 bitmap (port of harvest.ts).</summary>
+        private byte[] LoadHarvested()
         {
             try
             {
                 string saved = PlayerPrefs.GetString(SaveKey, "");
                 if (saved.Length > 0)
                 {
-                    var data = new bool[saved.Length];
-                    for (int i = 0; i < saved.Length; i++) data[i] = saved[i] == '1';
-                    return data;
+                    int ti = saved.IndexOf("\"tiles\"", StringComparison.Ordinal);
+                    if (ti >= 0)
+                    {
+                        int start = saved.IndexOf('"', ti + 7);
+                        int end = start >= 0 ? saved.IndexOf('"', start + 1) : -1;
+                        if (start >= 0 && end > start)
+                        {
+                            var data = Convert.FromBase64String(saved.Substring(start + 1, end - start - 1));
+                            if (data.Length == GaData.CropTotal) return data;
+                        }
+                    }
                 }
             }
             catch { /* Storage can be disabled. */ }
@@ -858,13 +830,126 @@ namespace OrchardShift
         {
             try
             {
-                var data = field.ExportHarvested();
-                var chars = new char[data.Length];
-                for (int i = 0; i < data.Length; i++) chars[i] = data[i] ? '1' : '0';
-                PlayerPrefs.SetString(SaveKey, new string(chars));
+                string json = "{\"version\":2,\"seed\":" + GaData.FieldSeed +
+                              ",\"columns\":" + GaData.CropColumns +
+                              ",\"rows\":" + GaData.CropRows +
+                              ",\"tiles\":\"" + Convert.ToBase64String(field.Tiles) + "\"}";
+                PlayerPrefs.SetString(SaveKey, json);
                 PlayerPrefs.Save();
             }
             catch { /* Storage can be disabled. */ }
+        }
+
+        // ---------- First-person hand (pulls ears by hand) ----------
+
+        private static readonly Vector3 HandRestPos = new Vector3(0.34f, -0.34f, -0.52f);
+        private static readonly Quaternion HandRestRot = Quaternion.Euler(15f, -14f, 6f);
+        private static readonly Vector3 HandReachPos = new Vector3(0.14f, -0.20f, -0.92f);
+        private static readonly Quaternion HandReachRot = Quaternion.Euler(34f, -5f, 0f);
+        private static readonly Vector3 HandGrabPos = new Vector3(0.13f, -0.25f, -0.95f);
+        private static readonly Quaternion HandGrabRot = Quaternion.Euler(42f, -4f, -4f);
+        private static readonly Vector3 HandPullPos = new Vector3(0.27f, -0.42f, -0.58f);
+        private static readonly Quaternion HandPullRot = Quaternion.Euler(58f, -10f, -12f);
+
+        private void BuildHand(Transform camTransform)
+        {
+            handRoot = new GameObject("Hand");
+            handRoot.transform.SetParent(camTransform, false);
+            handRoot.transform.localPosition = HandRestPos;
+            handRoot.transform.localRotation = HandRestRot;
+
+            var sleeveMat = GaStructures.PlainLit("#6f7d4f");
+            var cuffMat = GaStructures.PlainLit("#57653d");
+            var skinMat = GaStructures.PlainLit("#c98d5f");
+
+            var arm = MakeHandPart(PrimitiveType.Cylinder, sleeveMat, new Vector3(0.13f, -0.13f, 0.17f),
+                Quaternion.Euler(58f, 0f, -24f), new Vector3(0.10f, 0.44f, 0.10f));
+            arm.name = "Forearm";
+            var cuff = MakeHandPart(PrimitiveType.Cylinder, cuffMat, new Vector3(0.055f, -0.055f, 0.075f),
+                Quaternion.Euler(58f, 0f, -24f), new Vector3(0.115f, 0.075f, 0.115f));
+            cuff.name = "Cuff";
+            var palm = MakeHandPart(PrimitiveType.Sphere, skinMat, new Vector3(0f, 0f, -0.02f),
+                Quaternion.identity, new Vector3(0.16f, 0.062f, 0.20f));
+            palm.name = "Palm";
+            var fingers = MakeHandPart(PrimitiveType.Cube, skinMat, new Vector3(0f, -0.014f, -0.115f),
+                Quaternion.Euler(16f, 0f, 0f), new Vector3(0.072f, 0.020f, 0.058f));
+            fingers.name = "Fingers";
+            var thumb = MakeHandPart(PrimitiveType.Cube, skinMat, new Vector3(-0.046f, -0.006f, -0.065f),
+                Quaternion.Euler(8f, 32f, 0f), new Vector3(0.020f, 0.018f, 0.048f));
+            thumb.name = "Thumb";
+            handRoot.SetActive(false);
+        }
+
+        private GameObject MakeHandPart(PrimitiveType type, Material material, Vector3 localPos, Quaternion localRot, Vector3 localScale)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            part.transform.SetParent(handRoot.transform, false);
+            part.transform.localPosition = localPos;
+            part.transform.localRotation = localRot;
+            part.transform.localScale = localScale;
+            var collider = part.GetComponent<Collider>();
+            if (collider != null) Destroy(collider);
+            var renderer = part.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return part;
+        }
+
+        private void UpdateHand(float dt, bool showHand)
+        {
+            if (handRoot == null) return;
+            handRoot.SetActive(showHand);
+            if (!showHand) return;
+            Vector3 targetPos;
+            Quaternion targetRot;
+            float lambda;
+            if (field != null && field.IsPulling)
+            {
+                float p = field.PullProgress01;
+                if (p < 0.4f)
+                {
+                    float k = Smooth01(p / 0.4f);
+                    targetPos = Vector3.Lerp(HandRestPos, HandReachPos, k);
+                    targetRot = Quaternion.Slerp(HandRestRot, HandReachRot, k);
+                }
+                else if (p < 0.55f)
+                {
+                    float k = Smooth01((p - 0.4f) / 0.15f);
+                    targetPos = Vector3.Lerp(HandReachPos, HandGrabPos, k);
+                    targetRot = Quaternion.Slerp(HandReachRot, HandGrabRot, k);
+                }
+                else if (p < 0.9f)
+                {
+                    float k = Smooth01((p - 0.55f) / 0.35f);
+                    targetPos = Vector3.Lerp(HandGrabPos, HandPullPos, k);
+                    targetRot = Quaternion.Slerp(HandGrabRot, HandPullRot, k);
+                }
+                else
+                {
+                    float k = Smooth01((p - 0.9f) / 0.1f);
+                    targetPos = Vector3.Lerp(HandPullPos, HandReachPos, k);
+                    targetRot = Quaternion.Slerp(HandPullRot, HandReachRot, k);
+                }
+                lambda = 20f;
+            }
+            else
+            {
+                targetPos = HandRestPos;
+                targetRot = HandRestRot;
+                lambda = 6f;
+            }
+            float bob = Mathf.Sin(time * 1.7f) * 0.004f;
+            var tr = handRoot.transform;
+            float a = 1f - Mathf.Exp(-lambda * dt);
+            tr.localPosition = Vector3.Lerp(tr.localPosition, targetPos + new Vector3(0f, bob, 0f), a);
+            tr.localRotation = Quaternion.Slerp(tr.localRotation, targetRot, a);
+        }
+
+        private static float Smooth01(float x)
+        {
+            x = Mathf.Clamp01(x);
+            return x * x * (3f - 2f * x);
         }
 
         // ---------- Particles ----------
@@ -1072,18 +1157,12 @@ namespace OrchardShift
 
         private void UpdateGaze()
         {
-            stalkPatch = null;
-            stalkIndex = -1;
+            pullTile = -1;
             hovered = null;
 
             var camPos = player.Cam.transform.position;
             var camDir = player.Forward3D;
-            bool hasStalk = field.FindTarget(camPos, camDir, 3.4f, out var patch, out int index, out _);
-            if (hasStalk)
-            {
-                stalkPatch = patch;
-                stalkIndex = index;
-            }
+            bool hasStalk = field.TryGetPullTile(camPos, camDir, out pullTile, out _);
 
             float bestDot = -2f;
             foreach (var gp in gazePoints)
@@ -1100,7 +1179,7 @@ namespace OrchardShift
             }
 
             if (!hasStalk && hovered == null &&
-                GaData.CropPatchAt(player.Position.x, player.Position.z) >= 0)
+                GaData.CropAt(player.Position.x, player.Position.z) >= 0)
             {
                 hovered = GaLandmark.Wheat;
             }
@@ -1114,15 +1193,15 @@ namespace OrchardShift
 
             if (hasStalk)
             {
-                SetPromptText("E — Gather ear");
-                SetHintText("Click or press E to gather this ear");
+                SetPromptText("Hold E — pull ears");
+                SetHintText("Click or hold E to pull this patch out by hand");
             }
             else if (hovered.HasValue)
             {
                 var id = hovered.Value;
                 SetPromptText("E — " + ActionLabel(id));
                 SetHintText(id == GaLandmark.Wheat
-                    ? "Aim at a ripe ear, then press E to gather it"
+                    ? "Aim at a ripe patch, then press E to pull it by hand"
                     : "Press E to inspect " + GaData.Info(id).Name);
             }
             else
@@ -1134,18 +1213,19 @@ namespace OrchardShift
 
         private void InteractPressed()
         {
-            if (stalkPatch != null)
+            if (pullTile >= 0)
             {
-                GatherEar(stalkPatch, stalkIndex);
+                StartPullTile(pullTile);
                 return;
             }
             if (!hovered.HasValue) return;
             var id = hovered.Value;
             if (id == GaLandmark.Wheat)
             {
-                if (NearestStalk(out var patch, out int index))
+                var camPos = player.Cam.transform.position;
+                if (field.TryGetPullTile(camPos, player.Forward3D, out var tile, out _))
                 {
-                    GatherEar(patch, index);
+                    StartPullTile(tile);
                     return;
                 }
                 Inspect(GaLandmark.Wheat);
@@ -1214,6 +1294,16 @@ namespace OrchardShift
             player.UpdatePlayer(dt, lookEnabled, moveEnabled);
 
             sky.transform.position = cam.transform.position;
+
+            field.Update(cam, dt, fieldTraveling);
+            fieldTraveling = false;
+            UpdateHand(dt, playing && locked && !photo);
+            if (playing && locked && !photo && !field.IsPulling &&
+                (Input.GetMouseButton(0) || Input.GetKey(KeyCode.E)) &&
+                field.TryGetPullTile(cam.transform.position, player.Forward3D, out var heldTile, out _))
+            {
+                StartPullTile(heldTile);
+            }
 
             AnimateWorld(dt, t);
 

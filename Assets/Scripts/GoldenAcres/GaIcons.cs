@@ -187,7 +187,6 @@ namespace OrchardShift
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "GaIconAtlas" };
             tex.SetPixels32(flipped);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             tex.wrapMode = TextureWrapMode.Clamp;
             for (int icon = 0; icon < (int)GaIcon.Count; icon++)
             {

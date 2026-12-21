@@ -9,6 +9,8 @@ Shader "Ga/Breeze"
         _LeanX ("Lean X", Float) = 0.0
         _LeanY ("Lean Z", Float) = 0.0
         _WheatGradient ("Wheat Gradient", Float) = 0.0
+        _HarvestTex ("Harvest Map", 2D) = "black" {}
+        _HarvestEnabled ("Harvest Enabled", Float) = 0.0
     }
     SubShader
     {
@@ -29,6 +31,8 @@ Shader "Ga/Breeze"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
+            TEXTURE2D(_HarvestTex);
+            SAMPLER(sampler_HarvestTex);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -38,6 +42,7 @@ Shader "Ga/Breeze"
                 float _LeanX;
                 float _LeanY;
                 float _WheatGradient;
+                float _HarvestEnabled;
                 float _FogStart;
                 float _FogEnd;
                 float _FogDensity;
@@ -58,6 +63,7 @@ Shader "Ga/Breeze"
                 float2 uv : TEXCOORD0;
                 float4 color : COLOR;
                 float depth : TEXCOORD1;
+                float2 fieldWorld : TEXCOORD2;
             };
 
             Varyings vert(Attributes input)
@@ -76,11 +82,20 @@ Shader "Ga/Breeze"
                 output.depth = -viewZ;
                 output.uv = input.uv * _MainTex_ST.xy + _MainTex_ST.zw;
                 output.color = input.color;
+                output.fieldWorld = worldPos.xz;
                 return output;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
+                if (_HarvestEnabled > 0.5)
+                {
+                    // Field UV from world XZ (port of FIELD_GLSL fieldUv): harvested
+                    // tiles (2×2 m cells of the 256×256 bitmap) are discarded.
+                    float left = -18.75 + 34.3 * pow(clamp((input.fieldWorld.y - 3.0) / 30.0, 0.0, 1.0), 1.05);
+                    float2 fuv = float2((input.fieldWorld.x - left) / 512.0, (input.fieldWorld.y - 3.0) / 512.0);
+                    if (SAMPLE_TEXTURE2D(_HarvestTex, sampler_HarvestTex, fuv).r > 0.5) discard;
+                }
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 float alpha = tex.a * _Color.a;
                 clip(alpha - _AlphaClip);

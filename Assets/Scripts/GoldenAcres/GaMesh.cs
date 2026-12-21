@@ -359,7 +359,7 @@ namespace OrchardShift
             mesh.SetUVs(0, uvs);
             if (useUv2) mesh.SetUVs(1, uv2s);
             mesh.SetColors(colors);
-            mesh.SetIndices(indices, MeshTopology.Triangles, false);
+            mesh.SetIndices(indices.ToArray(), MeshTopology.Triangles, 0);
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -431,7 +431,7 @@ namespace OrchardShift
         {
             if (depth < 0f) depth = width;
             Vector3 mid = (a + b) * 0.5f;
-            var go = Box(parent, material, width, a.DistanceTo(b), depth, mid.x, mid.y, mid.z);
+            var go = Box(parent, material, width, Vector3.Distance(a, b), depth, mid.x, mid.y, mid.z);
             go.transform.rotation = Quaternion.FromToRotation(Vector3.up, (b - a).normalized);
             return go;
         }
@@ -445,7 +445,7 @@ namespace OrchardShift
             Vector3 mid = (a + b) * 0.5f;
             var go = MeshObject(parent, builder.Build("Pole"), material, mid.x, mid.y, mid.z);
             go.transform.rotation = Quaternion.FromToRotation(Vector3.up, (b - a).normalized);
-            go.transform.localScale = new Vector3(1f, a.DistanceTo(b), 1f);
+            go.transform.localScale = new Vector3(1f, Vector3.Distance(a, b), 1f);
             return go;
         }
 

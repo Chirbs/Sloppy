@@ -55,37 +55,86 @@ namespace OrchardShift
     /// <summary>World layout ported one-to-one from farm_html/src/farm/data.ts.</summary>
     public static class GaData
     {
-        public const int CropColumns = 6;
-        public const int CropRows = 4;
+        // The 512 m × 512 m wheat field: 256×256 tiles of 2×2 m, 64 ears each —
+        // 4,194,304 procedural plants (port of farm_html/src/farm/data.ts).
+        public const int FieldSeed = 20260814;
+        public const int CropColumns = 256;
+        public const int CropRows = 256;
         public const int CropTotal = CropColumns * CropRows;
-        public const float FieldBack = 3.0f;
-        public const float FieldFront = 33f;
-        public const float FieldRight = 23.4f;
+        public const float TileSize = 2f;
+        public const int PlantsPerTileSide = 8;
+        public const int StalksPerTile = PlantsPerTileSide * PlantsPerTileSide;
+        public const int WheatTotal = CropTotal * StalksPerTile;
+        public const float PlantSpacing = TileSize / PlantsPerTileSide;
+        public const int PlantColumns = CropColumns * PlantsPerTileSide;
+        public const float FieldWidth = CropColumns * TileSize;
+        public const float FieldBack = 3f;
+        public const float FieldFront = FieldBack + CropRows * TileSize;
+        public const float FieldLeftEdge = -18.75f;
+        public const float FieldEdgeShift = 34.3f;
+        public const float FieldBendLength = 30f;
+        public const float FieldBendPower = 1.05f;
+        public const float ChunkSizeM = 8f;
+        public const int ChunkColumns = 64;
 
         public static float FieldLeft(float z)
         {
-            return -18.75f + 34.3f * Mathf.Pow(Mathf.Max(0f, (z - FieldBack) / (FieldFront - FieldBack)), 1.05f);
+            float t = Mathf.Clamp((z - FieldBack) / FieldBendLength, 0f, 1f);
+            return FieldLeftEdge + FieldEdgeShift * Mathf.Pow(t, FieldBendPower);
         }
 
-        public static int CropPatchAt(float x, float z)
+        public static float FieldRight(float z) => FieldLeft(z) + FieldWidth;
+
+        /// <summary>Field coordinates: u across [0,1], v along [0,1] (port of fieldPoint).</summary>
+        public static Vector2 FieldPoint(float u, float v)
+        {
+            float z = FieldBack + v * (FieldFront - FieldBack);
+            return new Vector2(FieldLeft(z) + u * FieldWidth, z);
+        }
+
+        /// <summary>Tile index at a world point, or -1 outside the field (port of cropAt).</summary>
+        public static int CropAt(float x, float z)
         {
             float left = FieldLeft(z);
-            if (z < FieldBack || z >= FieldFront || x < left || x >= FieldRight) return -1;
-            return Mathf.FloorToInt(((z - FieldBack) / (FieldFront - FieldBack)) * CropRows) * CropColumns
-                 + Mathf.FloorToInt(((x - left) / (FieldRight - left)) * CropColumns);
+            if (float.IsNaN(x) || float.IsNaN(z) || z < FieldBack || z >= FieldFront || x < left || x >= left + FieldWidth) return -1;
+            return Mathf.FloorToInt((z - FieldBack) / TileSize) * CropColumns
+                 + Mathf.FloorToInt((x - left) / TileSize);
         }
 
+        /// <summary>World centre (x, z) of a tile (port of cropCenter).</summary>
         public static Vector2 CropCenter(int index)
         {
             float z = FieldBack + ((Mathf.FloorToInt(index / (float)CropColumns) + 0.5f) / CropRows) * (FieldFront - FieldBack);
             float left = FieldLeft(z);
-            float x = left + (((index % CropColumns) + 0.5f) / CropColumns) * (FieldRight - left);
+            return new Vector2(left + ((index % CropColumns) + 0.5f) * TileSize, z);
+        }
+
+        /// <summary>Deterministic per-plant hash in [0, 1) (port of plantNoise).</summary>
+        public static float PlantNoise(int index, int salt = 0)
+        {
+            unchecked
+            {
+                int n = (int)((uint)(index + FieldSeed + salt) * 1664525u) + 1013904223;
+                n ^= (int)((uint)n >> 16);
+                n = (int)((uint)n * 2246822519u);
+                uint r = (uint)(n ^ (int)((uint)n >> 13));
+                return r / 4294967296f;
+            }
+        }
+
+        /// <summary>World (x, z) of a plant column/row (port of plantPosition).</summary>
+        public static Vector2 PlantPosition(int column, int row)
+        {
+            int index = row * PlantColumns + column;
+            float z = FieldBack + (row + 0.17f + PlantNoise(index, 19) * 0.66f) * PlantSpacing;
+            float x = FieldLeft(z) + (column + 0.17f + PlantNoise(index, 73) * 0.66f) * PlantSpacing;
             return new Vector2(x, z);
         }
 
-        /// <summary>Rolling terrain outside the flat farm core (port of terrainY).</summary>
+        /// <summary>Flat over the wheat field, rolling hills elsewhere (port of terrainY).</summary>
         public static float TerrainY(float x, float z)
         {
+            if (z >= FieldBack - 1f && z <= FieldFront + 4f && x >= FieldLeft(z) - 5f && x <= FieldRight(z) + 5f) return 0f;
             float radius = Mathf.Max(Mathf.Abs(x) - 24f, -z - 21f, z - 37f, 0f);
             float weight = Mathf.Min(1f, radius / 19f);
             return weight * (2.0f + 1.55f * Mathf.Sin(x * 0.075f + z * 0.07f) + 1.55f * Mathf.Cos(z * 0.115f - x * 0.055f));
