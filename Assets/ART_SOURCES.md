@@ -49,3 +49,19 @@ The wheat ear cutout in `Assets/Resources/Textures/wheat_head_albedo.png` was ge
 
 * [WoodSiding005](https://ambientcg.com/a/WoodSiding005) by ambientCG, [CC0 1.0](https://docs.ambientcg.com/license/), via [zuujis-cc0 mirror](https://github.com/zuujis-cc0/ambientcg-materials-wood-siding/tree/main/WoodSiding005/1K-JPG). The unchanged 1K color and OpenGL normal JPEGs are named `barn_red_siding_albedo.jpg` and `barn_red_siding_normal.jpg`.
 * [Barrel 03](https://polyhaven.com/a/barrel_03) by Serhii Khromov, [Poly Haven CC0](https://polyhaven.com/license), via [zuujis-cc0 mirror](https://github.com/zuujis-cc0/polyhaven-models-containers-and-storage/tree/main/barrel_03/1k). 1,473 triangles; glTF converted to OBJ with UVs and normals; ARM packed to URP metallic/occlusion/smoothness RGBA. Two static instances. Unity import, handedness, material output and performance remain unverified.
+
+## Dynamic time-of-day and weather revision
+
+The continuous clock/weather system uses the following newly imported CC0 assets, all under Poly Haven's [CC0 license](https://polyhaven.com/license):
+
+- [Sparse Grass](https://polyhaven.com/a/sparse_grass), Amal Kumar, via the [CC0 ground-texture mirror](https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-5/tree/main/sparse_grass/2k). The 2K diffuse and OpenGL normal maps are used for the meadow; ARM data was repacked into a 1024×1024 linear mask (G = AO, A = 1 − roughness) so rain can darken the ground and raise its wet smoothness in URP.
+- [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path), eye-candy.xyz, via the same [mirror](https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-5/tree/main/stony_dirt_path/2k). Same diffuse/normal/mask treatment; used for the farm access road.
+- [Shrub 02](https://polyhaven.com/a/shrub_02), Rico Cilliers, and [Weed Plant 02](https://polyhaven.com/a/weed_plant_02), Rico Cilliers and Rob Tuytel, via the [CC0 nature-model mirror](https://github.com/zuujis-cc0/polyhaven-models-nature-5/tree/main/shrub_02/2k). The original glTF/`.bin` sources are retained under `Tools/SourceArt/`; `Tools/convert_polyhaven_plants.py` reproducibly converts their geometry (with UVs and normals, no material library) to `shrub_02.obj` (27,254 faces) and `weed_plant_02.obj` (11,116 faces). Runtime diffuse/normal textures are stored beside them. `Tools/test_polyhaven_plants.py` verifies the conversions byte-for-byte offline.
+
+Original procedural assets made for this project (no third-party source):
+
+- Canopy leaf albedo/normal, bark albedo/normal, alpha-tested grass blades, puddle ripple normal and the cloud sprite in `Assets/Resources/Textures/` are generated deterministically by `Tools/generate_own_textures.py`.
+- `Assets/Resources/Audio/thunder.wav` is synthesized deterministically (seed 90210) by `Tools/generate_audio_assets.py`: a delayed low rumble with a short crack, played after the lightning flash.
+- Rain streaks, splash rings and mist-bank sprites are generated at runtime by `WeatherEffects.cs`; the windmill, bird flock and moving distant tractor are original code-built geometry.
+
+The night sky is blended procedurally in `SkyboxPanoramic.shader` with the `night_blossom` panorama already present in the project. Unity import, shader-variant compilation, texture orientation and rendered results still require checking in the Unity Editor/Play Mode; offline tests do not substitute for that.

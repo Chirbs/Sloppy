@@ -73,7 +73,7 @@ namespace OrchardShift
             driver = null;
             throttle = 0f;
             currentSpeed = 0f;
-            oldDriver.ExitVehicle(transform.position - transform.right * 3.6f + Vector3.up * .1f);
+            oldDriver.ExitVehicle(transform.position - transform.right * 3.6f + Vector3.up * .1f, transform.rotation);
         }
 
         public void Look(float yawDelta)

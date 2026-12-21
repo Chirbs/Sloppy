@@ -10,6 +10,17 @@ Properties {
     [Enum(360 Degrees, 0, 180 Degrees, 1)] _ImageType("Image Type", Float) = 0
     [Toggle] _MirrorOnBack("Mirror on Back", Float) = 0
     [Enum(None, 0, Side by Side, 1, Over Under, 2)] _Layout("3D Layout", Float) = 0
+    // Dynamic extensions (set by AtmosphereSystem; harmless when unset):
+    // a second panorama blended over the first (night), a procedural
+    // day-gradient sky that follows the sun, sun/moon glow and star field.
+    [NoScaleOffset] _SecondTex ("Second Spherical (night)", 2D) = "white" {}
+    _Blend ("Blend Second", Range(0, 1)) = 0
+    _ProceduralSky ("Procedural Sky", Range(0, 1)) = 0
+    _SkyHorizonColor ("Sky Horizon", Color) = (0.8, 0.85, 0.9, 1)
+    _SkyZenithColor ("Sky Zenith", Color) = (0.3, 0.5, 0.8, 1)
+    _SunDirection ("Sun Direction", Vector) = (0, 1, 0, 0)
+    [HDR] _SunGlowColor ("Sun Glow", Color) = (0, 0, 0, 1)
+    _StarIntensity ("Star Intensity", Range(0, 1)) = 0
 }
 
 SubShader {
@@ -32,6 +43,14 @@ SubShader {
         half4 _Tint;
         half _Exposure;
         float _Rotation;
+        sampler2D _SecondTex;
+        half _Blend;
+        half _ProceduralSky;
+        half4 _SkyHorizonColor;
+        half4 _SkyZenithColor;
+        float4 _SunDirection;
+        half4 _SunGlowColor;
+        half _StarIntensity;
 #ifndef _MAPPING_6_FRAMES_LAYOUT
         bool _MirrorOnBack;
         int _ImageType;
@@ -88,6 +107,7 @@ SubShader {
         struct v2f {
             float4 vertex : SV_POSITION;
             float3 texcoord : TEXCOORD0;
+            float3 sunDirection : TEXCOORD6;
 #ifdef _MAPPING_6_FRAMES_LAYOUT
             float3 layout : TEXCOORD1;
             float4 edgeSize : TEXCOORD2;
@@ -109,6 +129,7 @@ SubShader {
             float3 rotated = RotateAroundYInDegrees(v.vertex, _Rotation);
             o.vertex = UnityObjectToClipPos(rotated);
             o.texcoord = v.vertex.xyz;
+            o.sunDirection = normalize(rotated + float3(1e-5, 0.0, 0.0));
 #ifdef _MAPPING_6_FRAMES_LAYOUT
             // layout and edgeSize are solely based on texture dimensions and can thus be precalculated in the vertex shader.
             float sourceAspect = float(_MainTex_TexelSize.z) / float(_MainTex_TexelSize.w);
@@ -193,9 +214,33 @@ SubShader {
 #endif
 
             half4 tex = tex2D (_MainTex, tc);
+            if (_Blend > 0.0001)
+            {
+                half4 tex2 = tex2D (_SecondTex, tc);
+                tex = lerp(tex, tex2, _Blend);
+            }
             half3 c = DecodeHDR (tex, _MainTex_HDR);
             c = c * _Tint.rgb * unity_ColorSpaceDouble.rgb;
             c *= _Exposure;
+
+            // Procedural gradient sky following the sun/moon direction: this is
+            // what makes midday and night skies agree with the directional
+            // light instead of always showing the dawn photograph.
+            float3 dir = normalize(i.sunDirection);
+            float horizonMix = pow(saturate(1.0 - abs(dir.y)), 2.0);
+            half3 procedural = lerp(_SkyZenithColor.rgb, _SkyHorizonColor.rgb, horizonMix);
+            float sunDot = saturate(dot(dir, normalize(_SunDirection.xyz + float3(1e-5, 0.0, 0.0))));
+            procedural += _SunGlowColor.rgb * (pow(sunDot, 420.0) * 5.0 + pow(sunDot, 26.0) * 0.5 + pow(sunDot, 4.0) * 0.13);
+            c = lerp(c, procedural * _Exposure * unity_ColorSpaceDouble.rgb, _ProceduralSky);
+
+            // Hash-based star field, faded in only above the horizon at night.
+            if (_StarIntensity > 0.001)
+            {
+                float3 cell = floor(dir * 170.0);
+                float hash = frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+                float star = smoothstep(0.998, 1.0, hash) * _StarIntensity * smoothstep(0.04, 0.32, dir.y);
+                c += star * float3(0.75, 0.85, 1.1);
+            }
             return half4(c, 1);
         }
         ENDCG

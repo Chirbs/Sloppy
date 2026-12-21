@@ -195,4 +195,17 @@ fade = int(SR * 0.25)
 engine[:fade] = engine[:fade] * np.linspace(0, 1, fade) + engine[-fade:] * np.linspace(1, 0, fade)
 save("engine", engine, SR)
 
+# --- thunder: low rolling crack for storm presets (independent seed) ---
+n = int(SR * 2.6)
+thunder_rng = np.random.default_rng(90210)
+rumble = np.cumsum(thunder_rng.standard_normal(n))
+rumble = lowpass(rumble, 18)
+rumble = lowpass(rumble, 10)
+t = np.arange(n) / SR
+envelope = env_exp(n, attack=0.008, decay=0.75)
+crack = highpass(lowpass(thunder_rng.standard_normal(n), 2), 3) * env_exp(n, 0.001, 0.03)
+thunder = rumble * envelope * 1.15 + crack * 0.55
+thunder *= (0.82 + 0.18 * np.sin(2 * np.pi * 1.7 * t))
+save("thunder", thunder, SR)
+
 print("done")

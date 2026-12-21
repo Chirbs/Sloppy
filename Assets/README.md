@@ -10,6 +10,7 @@
 - Aim at a wheat strip and press **E** (or hold it) to cut. The first hand tool yields one head per action; the sickle swings, gold flecks and a **+N** counter rise from the cut, and the strip under the crosshair thins stalk by stalk until cut stubble remains. Wheat parts around you as you walk through it.
 - Aim at a station and press **E**: intake → threshing → cleaning/sorting → sale. Threshing and cleaning also run automatically over time; **E** adds a manual burst.
 - **U** — shop (six upgrade lines: tool, cart, thresher, cleaner, combine, field); **F5** — save; **Esc** — pause menu (volume, sensitivity, save, quit, new game).
+- **T** — cycle the lighting mood (golden hour, morning fog, midday, overcast, dusk with combine headlights, after rain); **V** — cycle the camera look (normal, bodycam wide-angle, vintage 35mm, agrotech tint); **H** — toggle the agrotech AR overlay. The bottom bar tracks `WHEAT: harvested / total (%) · left · goal` for the current field.
 - After purchasing the combine, aim at it and press **E** to enter. Drive with **WASD**, turn with the mouse, and press **E** to exit. Crossing wheat cuts it into the combine's bunker; pull the nose into the zone in front of the intake station to unload.
 - When the field is empty, **ПОСЕВ** in the HUD re-sows it for half a coin per missing head.
 
@@ -27,7 +28,7 @@ The texture import metadata was corrected to request Texture2D for the material 
 
 ## Movement and visuals — latest revision
 
-Walking uses acceleration and deceleration, distance-based footsteps and reduced camera bob; both Shift keys sprint. The sickle uses a curved procedural blade and wheat meshes use narrower, tapered shapes, while keeping the existing per-stalk harvest layout. These are incremental changes, not GTA V-level assets. This revision has not been compiled or play-tested in Unity; movement feel, harvesting visuals, shader appearance, player builds and performance still need Editor and player testing.
+Walking uses acceleration and deceleration, distance-based footsteps, a subtle bodycam roll and reduced camera bob; both Shift keys sprint. The held tool is a handlebar rig with gloved hands (the reference-panel view), wheat uses taller golden heads with tramlines and a dual-gust wind shader, and the world adds a dirt road with wheel ruts, yard puddles, a detailed combine with switchable headlights, barn trim/cupola, a taller corrugated silo, pond reeds, a low northern tree line and distant-tractor silhouette. Lighting moods (**T**), camera filters (**V**) and the agrotech overlay (**H**) come from `AtmosphereSystem`. This revision is validated by the repository's static C# syntax/structure checks and offline asset tests, but it has not been compiled or play-tested in Unity here; movement feel, harvesting visuals, shader appearance, player builds and performance still need Editor and player testing.
 
 ## Scanned environment assets
 
