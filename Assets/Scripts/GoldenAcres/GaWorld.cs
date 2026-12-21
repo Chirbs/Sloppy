@@ -35,8 +35,8 @@ namespace OrchardShift
     /// </summary>
     public static class GaWorldBuilder
     {
-        public const float FogStart = 170f;
-        public const float FogEnd = 1050f;
+        public const float FogStart = 430f;
+        public const float FogEnd = 1800f;
         public static readonly Color FogColor = new Color(0xa9 / 255f, 0xa5 / 255f, 0x8c / 255f, 1f);
 
         public static Material MakeBreezeMaterial(Texture2D map, Color tint, float alphaClip, float windScale,
@@ -170,7 +170,7 @@ namespace OrchardShift
             terrainGo.GetComponent<MeshRenderer>().receiveShadows = true;
 
             // Distant horizon sheet (6000×6000 at y = -0.11, same offset).
-            var horizonMaterial = MakeLitGround(new Color(0xdb / 255f, 0xd1 / 255f, 0xb6 / 255f, 1f), grassMap);
+            var horizonMaterial = MakeLitGround(new Color(0xb4 / 255f, 0xbd / 255f, 0x94 / 255f, 1f), grassMap);
             var horizon = BuildGrid(1, 1,
                 (iu, iv) => new Vector3(-2750f + iu * 6000f, -0.11f, -2750f + iv * 6000f),
                 (iu, iv) => new Vector2((-2750f + iu * 6000f) * 0.22f, (-2750f + iv * 6000f) * 0.22f),
@@ -291,6 +291,83 @@ namespace OrchardShift
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+
+            // Layered mountain ranges around the farm (geometry backdrop in
+            // place of the valley panorama): a far snowy ring and a nearer
+            // forested ring, both hazed by the scene fog.
+            BuildRidge(parent, 245f, 255f, 1500f, 40f, 430f, 360,
+                new Color(0x51 / 255f, 0x60 / 255f, 0x6e / 255f),
+                new Color(0x8b / 255f, 0xa0 / 255f, 0xb4 / 255f),
+                new Color(0xf4 / 255f, 0xf7 / 255f, 0xfa / 255f), 1.7f);
+            BuildRidge(parent, 245f, 255f, 1050f, 22f, 190f, 300,
+                new Color(0x39 / 255f, 0x54 / 255f, 0x3a / 255f),
+                new Color(0x5f / 255f, 0x7f / 255f, 0x5e / 255f),
+                new Color(0x9d / 255f, 0xb0 / 255f, 0x9a / 255f), 4.2f);
+            return go;
+        }
+
+        private static Material RidgeMaterial()
+        {
+            var material = new Material(Shader.Find("Ga/Ridge"));
+            material.SetFloat("_FogStart", FogStart);
+            material.SetFloat("_FogEnd", FogEnd);
+            material.SetColor("_FogColor", FogColor.linear);
+            material.SetFloat("_FogAmount", 0.62f);
+            return material;
+        }
+
+        /// <summary>One ring of mountain silhouette: bottom vertex at y=-6,
+        /// crest following layered sine noise, vertex colours grading from
+        /// the low colour up to the high (snow) colour by crest fraction.</summary>
+        private static GameObject BuildRidge(Transform parent, float cx, float cz, float radius,
+            float baseHeight, float peakHeight, int segments,
+            Color lowColor, Color midColor, Color highColor, float seed)
+        {
+            lowColor = lowColor.linear;
+            midColor = midColor.linear;
+            highColor = highColor.linear;
+            var positions = new System.Collections.Generic.List<Vector3>();
+            var colors = new System.Collections.Generic.List<Color>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+            var indices = new System.Collections.Generic.List<int>();
+            for (int i = 0; i <= segments; i++)
+            {
+                float t = i / (float)segments;
+                float a = t * Mathf.PI * 2f;
+                float n = Mathf.Sin(t * 18.85f + seed) * 0.42f
+                        + Mathf.Sin(t * 43.98f + seed * 1.7f) * 0.28f
+                        + Mathf.Sin(t * 81.68f + seed * 2.9f) * 0.18f
+                        + Mathf.Sin(t * 182.2f + seed * 4.3f) * 0.12f;
+                float frac = Mathf.Clamp01(0.5f + n);
+                float h = baseHeight + (peakHeight - baseHeight) * frac;
+                float r = radius * (1f + 0.05f * Mathf.Sin(t * 31.4f + seed * 3.1f));
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                positions.Add(new Vector3(cx + ca * r, -6f, cz + sa * r));
+                colors.Add(lowColor);
+                uvs.Add(new Vector2(t, 0f));
+                positions.Add(new Vector3(cx + ca * r, h, cz + sa * r));
+                Color top = frac > 0.55f
+                    ? Color.Lerp(midColor, highColor, (frac - 0.55f) / 0.45f)
+                    : Color.Lerp(lowColor, midColor, frac / 0.55f);
+                colors.Add(top);
+                uvs.Add(new Vector2(t, 1f));
+            }
+            for (int i = 0; i < segments; i++)
+            {
+                int a0 = i * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
+                indices.Add(a0); indices.Add(b0); indices.Add(a1);
+                indices.Add(b0); indices.Add(b1); indices.Add(a1);
+            }
+            var mesh = new Mesh { name = "Ridge" };
+            mesh.SetVertices(positions);
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, uvs);
+            mesh.SetIndices(indices.ToArray(), MeshTopology.Triangles, 0);
+            mesh.RecalculateBounds();
+            var go = GaGeo.MeshObject(parent, mesh, RidgeMaterial());
+            var rend = go.GetComponent<MeshRenderer>();
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            rend.receiveShadows = false;
             return go;
         }
 
