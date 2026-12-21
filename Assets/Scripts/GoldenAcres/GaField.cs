@@ -25,9 +25,14 @@ namespace OrchardShift
         private const int CacheSize = ChunkBudget + 20;
         private const int PlantsPerChunkSide = 32; // 8 m chunk / 0.25 m spacing
         private const int TilesPerChunkSide = 4;   // 8 m chunk / 2 m tile
-        private const float PullDuration = 0.55f;
-        private const float PullStagger = 0.045f;
-        private const float PullReach = 3.4f;
+        /// <summary>Seconds per ear pull animation (upgrade-tunable).</summary>
+        public float PullDurationSeconds = 0.55f;
+        /// <summary>Delay between consecutive ears in a tile pull.</summary>
+        public float PullStaggerSeconds = 0.045f;
+        /// <summary>Max distance for aiming at a ripe tile.</summary>
+        public float PullReachMeters = 3.4f;
+        /// <summary>Fallback search radius for a free tile near the player.</summary>
+        public float PullFallbackMeters = 2.2f;
         private const float FlexTop = 1.6603f; // pow(1.36, 1.65)
 
         private static readonly uint[] Palette =
@@ -523,6 +528,20 @@ namespace OrchardShift
 
         public bool IsTileFree(int tile) => tile >= 0 && tile < Tiles.Length && Tiles[tile] == 0;
 
+        /// <summary>Harvests a whole tile instantly (combine header). Fires the
+        /// same OnTileComplete callback as a hand pull.</summary>
+        public bool HarvestTileInstant(int tile)
+        {
+            if (!IsTileFree(tile)) return false;
+            if (currentTile == tile) CancelPulls();
+            Tiles[tile] = 255;
+            HarvestedTiles++;
+            HarvestedEars += GaData.StalksPerTile;
+            RefreshHarvestTexture();
+            OnTileComplete?.Invoke(tile);
+            return true;
+        }
+
         /// <summary>Finds the ripe tile under the crosshair (aimed at ear
         /// height), falling back to a free tile right beside the player.</summary>
         public bool TryGetPullTile(Vector3 camPos, Vector3 camDir, out int tile, out Vector3 point)
@@ -533,7 +552,7 @@ namespace OrchardShift
             if (camDir.y < -0.02f)
             {
                 float t = (0.85f - camPos.y) / camDir.y;
-                if (t > 0f && t < PullReach)
+                if (t > 0f && t < PullReachMeters)
                 {
                     var p = camPos + camDir * t;
                     int ti = GaData.CropAt(p.x, p.z);
@@ -549,7 +568,7 @@ namespace OrchardShift
             if (here < 0) return false;
             int hr = here / GaData.CropColumns;
             int hc = here % GaData.CropColumns;
-            float best = 2.2f * 2.2f;
+            float best = PullFallbackMeters * PullFallbackMeters;
             for (int r = hr - 1; r <= hr + 1; r++)
             for (int c = hc - 1; c <= hc + 1; c++)
             {
@@ -632,7 +651,7 @@ namespace OrchardShift
                 float db = (b.HeadPoint - handPos).sqrMagnitude;
                 return da.CompareTo(db);
             });
-            for (int i = 0; i < pending.Count; i++) pending[i].Delay = i * PullStagger;
+            for (int i = 0; i < pending.Count; i++) pending[i].Delay = i * PullStaggerSeconds;
 
             pulls.AddRange(pending);
             slot.PullRefs++;
@@ -654,7 +673,7 @@ namespace OrchardShift
             {
                 var pull = pulls[i];
                 pull.Age += dt;
-                float t = (pull.Age - pull.Delay) / PullDuration;
+                float t = (pull.Age - pull.Delay) / PullDurationSeconds;
                 if (t < 0f) continue;
                 if (!pull.Started)
                 {
@@ -703,7 +722,7 @@ namespace OrchardShift
                     slot.Filter.sharedMesh.SetVertices(slot.CurrentPositions);
             }
             PullProgress01 = pulls.Count > 0
-                ? Mathf.Clamp01((pulls[0].Age - pulls[0].Delay) / PullDuration)
+                ? Mathf.Clamp01((pulls[0].Age - pulls[0].Delay) / PullDurationSeconds)
                 : 0f;
         }
 

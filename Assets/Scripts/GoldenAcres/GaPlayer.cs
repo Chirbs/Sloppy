@@ -25,6 +25,8 @@ namespace OrchardShift
     {
         public Camera Cam;
         public float EyeHeight = 1.66f;
+        /// <summary>Upgrade multiplier applied to walk/sprint speed.</summary>
+        public float SpeedMultiplier = 1f;
         public readonly List<GaCollider> Colliders = new List<GaCollider>();
 
         private float yaw;
@@ -130,7 +132,7 @@ namespace OrchardShift
                 if (Input.GetKey(KeyCode.A)) desired -= right;
             }
             if (desired.sqrMagnitude > 1f) desired.Normalize();
-            float speed = 4.3f * (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 1.7f : 1f);
+            float speed = 4.3f * SpeedMultiplier * (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 1.7f : 1f);
             var targetVelocity = desired * speed;
             float blend = 1f - Mathf.Exp(-10f * dt);
             velocity.x = Mathf.Lerp(velocity.x, targetVelocity.x, blend);
