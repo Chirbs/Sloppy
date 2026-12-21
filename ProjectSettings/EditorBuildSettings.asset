@@ -6,6 +6,6 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/OrchardShift.unity
-    guid: 2bf707c8d3ca9104a9694f81ac0b6d8e
+    path: Assets/Scenes/GoldenAcres.unity
+    guid: ca2ae17cc0184d13b0d8eb08babad72a
   m_configObjects: {}

@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace OrchardShift
+{
+    /// <summary>Deterministic LCG matching the farm_html prototype's random().</summary>
+    public sealed class GaRandom
+    {
+        private uint seed;
+
+        public GaRandom(uint seedValue)
+        {
+            seed = seedValue;
+        }
+
+        public double Next()
+        {
+            seed = seed * 1664525u + 1013904223u;
+            return seed / 4294967296.0;
+        }
+
+        public float Range(float min, float max) => min + (max - min) * (float)Next();
+        public int Int(int maxExclusive) => (int)(Next() * maxExclusive);
+    }
+
+    public enum GaLandmark
+    {
+        House,
+        Windmill,
+        Barn,
+        Silo,
+        Tractor,
+        Orchard,
+        Hay,
+        Gate,
+        Trough,
+        Shed,
+        Balloon,
+        Wheat
+    }
+
+    public sealed class GaLandmarkInfo
+    {
+        public GaLandmark Id;
+        public string Name;
+        public string Kind;
+        public float X;
+        public float Z;
+        public string Description;
+        public string Action;
+        public string Alternate;
+    }
+
+    /// <summary>World layout ported one-to-one from farm_html/src/farm/data.ts.</summary>
+    public static class GaData
+    {
+        public const int CropColumns = 6;
+        public const int CropRows = 4;
+        public const int CropTotal = CropColumns * CropRows;
+        public const float FieldBack = 3.0f;
+        public const float FieldFront = 33f;
+        public const float FieldRight = 23.4f;
+
+        public static float FieldLeft(float z)
+        {
+            return -18.75f + 34.3f * Mathf.Pow(Mathf.Max(0f, (z - FieldBack) / (FieldFront - FieldBack)), 1.05f);
+        }
+
+        public static int CropPatchAt(float x, float z)
+        {
+            float left = FieldLeft(z);
+            if (z < FieldBack || z >= FieldFront || x < left || x >= FieldRight) return -1;
+            return Mathf.FloorToInt(((z - FieldBack) / (FieldFront - FieldBack)) * CropRows) * CropColumns
+                 + Mathf.FloorToInt(((x - left) / (FieldRight - left)) * CropColumns);
+        }
+
+        public static Vector2 CropCenter(int index)
+        {
+            float z = FieldBack + ((Mathf.FloorToInt(index / (float)CropColumns) + 0.5f) / CropRows) * (FieldFront - FieldBack);
+            float left = FieldLeft(z);
+            float x = left + (((index % CropColumns) + 0.5f) / CropColumns) * (FieldRight - left);
+            return new Vector2(x, z);
+        }
+
+        /// <summary>Rolling terrain outside the flat farm core (port of terrainY).</summary>
+        public static float TerrainY(float x, float z)
+        {
+            float radius = Mathf.Max(Mathf.Abs(x) - 24f, -z - 21f, z - 37f, 0f);
+            float weight = Mathf.Min(1f, radius / 19f);
+            return weight * (2.0f + 1.55f * Mathf.Sin(x * 0.075f + z * 0.07f) + 1.55f * Mathf.Cos(z * 0.115f - x * 0.055f));
+        }
+
+        public static readonly GaLandmarkInfo[] Landmarks =
+        {
+            new GaLandmarkInfo { Id = GaLandmark.House, Name = "Farmhouse", Kind = "HOMESTEAD", X = -12.8f, Z = -11.4f, Description = "The heart of Golden Acres. The porch looks out over the fields, and the windows are warm when the sun goes down.", Action = "Turn off the lights", Alternate = "Turn on the lights" },
+            new GaLandmarkInfo { Id = GaLandmark.Windmill, Name = "Windmill", Kind = "FARM LANDMARK", X = -2.65f, Z = -12.5f, Description = "This old wind pump has kept water flowing on the farm for generations. On a breezy day, the wheel hardly rests.", Action = "Stop the wheel", Alternate = "Start the wheel" },
+            new GaLandmarkInfo { Id = GaLandmark.Barn, Name = "Red Barn", Kind = "FARM LANDMARK", X = 7.65f, Z = -10.7f, Description = "Built from red-painted pine, the barn keeps the tools dry and the hay sweet. Open the doors to peek inside.", Action = "Open the doors", Alternate = "Close the doors" },
+            new GaLandmarkInfo { Id = GaLandmark.Silo, Name = "Grain Silo", Kind = "GRAIN STORAGE", X = 14.45f, Z = -13.55f, Description = "The tall, ribbed silo keeps the wheat dry. Your harvested ears are counted here as you work.", Action = "Check the grain", Alternate = "" },
+            new GaLandmarkInfo { Id = GaLandmark.Tractor, Name = "Tractor", Kind = "FARM EQUIPMENT", X = 14.8f, Z = -3.95f, Description = "A reliable old green tractor. Give it a start and watch it take a slow drive around the barnyard.", Action = "Start the tractor", Alternate = "Park the tractor" },
+            new GaLandmarkInfo { Id = GaLandmark.Orchard, Name = "Old Orchard", Kind = "FARM LANDMARK", X = -17.35f, Z = 1.15f, Description = "Cool shade and the scent of ripe apples. Give the old tree a gentle shake and see what falls.", Action = "Shake the tree", Alternate = "" },
+            new GaLandmarkInfo { Id = GaLandmark.Hay, Name = "Hay Bales", Kind = "FARM SUPPLIES", X = 17.2f, Z = -7.6f, Description = "Freshly baled hay, drying in the evening sun. Turn a bale to see the spiral left by the baler.", Action = "Roll a bale", Alternate = "" },
+            new GaLandmarkInfo { Id = GaLandmark.Gate, Name = "Farm Gate", Kind = "PASTURE", X = -13.2f, Z = -5.95f, Description = "The wooden gate marks the way from the homestead into the pasture.", Action = "Open the gate", Alternate = "Close the gate" },
+            new GaLandmarkInfo { Id = GaLandmark.Trough, Name = "Water Trough", Kind = "PASTURE", X = -7.75f, Z = -6.25f, Description = "Clean water from the wind pump collects here. Touch the surface to send ripples across it.", Action = "Take a drink", Alternate = "" },
+            new GaLandmarkInfo { Id = GaLandmark.Shed, Name = "Tool Shed", Kind = "WORKSHOP", X = 23.1f, Z = -9.95f, Description = "A quiet little workshop at the edge of the farmyard, filled with hand tools and spare parts. The workbench here can improve your gear.", Action = "Light the lantern", Alternate = "Dim the lantern" },
+            new GaLandmarkInfo { Id = GaLandmark.Balloon, Name = "Valley Balloon", Kind = "VALLEY LANDMARK", X = 27.6f, Z = -48.1f, Description = "The evening balloon drifts above the valley on the same breeze that turns the windmill.", Action = "Wave to the balloon", Alternate = "" },
+            new GaLandmarkInfo { Id = GaLandmark.Wheat, Name = "Wheat Field", Kind = "HARVEST", X = 4.5f, Z = 9.3f, Description = "The wheat is golden and ready to pick. Walk up and gather ears one by one with your sickle.", Action = "Gather an ear", Alternate = "" },
+        };
+
+        public static readonly GaLandmark[] Markers = { GaLandmark.House, GaLandmark.Windmill, GaLandmark.Barn, GaLandmark.Wheat };
+
+        private static readonly Dictionary<GaLandmark, GaLandmarkInfo> ById = BuildIndex();
+
+        private static Dictionary<GaLandmark, GaLandmarkInfo> BuildIndex()
+        {
+            var map = new Dictionary<GaLandmark, GaLandmarkInfo>();
+            foreach (var info in Landmarks) map[info.Id] = info;
+            return map;
+        }
+
+        public static GaLandmarkInfo Info(GaLandmark id) => ById[id];
+    }
+}

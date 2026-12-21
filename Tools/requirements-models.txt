@@ -1,4 +1,0 @@
-# Conversion and offline model checks (Unity is not required).
-Pillow>=10,<13
-numpy>=1.26,<3
-trimesh>=4,<5
