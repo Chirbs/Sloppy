@@ -1420,7 +1420,8 @@ namespace OrchardShift
             bounds = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
             tree.transform.position += new Vector3(position.x - bounds.center.x, position.y - bounds.min.y, position.z - bounds.center.z);
-            var animator = tree.GetComponent<Animator>();
+            // Looked up by name: this assembly does not reference AnimationModule.
+            var animator = tree.GetComponent("Animator") as Behaviour;
             if (animator != null) animator.enabled = false;
             return true;
         }

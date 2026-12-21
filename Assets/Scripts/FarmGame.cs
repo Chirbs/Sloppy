@@ -919,12 +919,12 @@ namespace OrchardShift
             vignette.smoothness.Override(.5f);
             var grain = volume.profile.Add<FilmGrain>();
             grain.intensity.Override(.06f);
-            grain.thickness.Override(.8f);
+            grain.response.Override(.8f);
             var chromatic = volume.profile.Add<ChromaticAberration>();
             chromatic.intensity.Override(0f);
             var panini = volume.profile.Add<PaniniProjection>();
             panini.distance.Override(.12f);
-            panini.cropToFit.Override(true);
+            panini.cropToFit.Override(1f);
             var whiteBalance = volume.profile.Add<WhiteBalance>();
             whiteBalance.temperature.Override(0f);
             whiteBalance.tint.Override(0f);
