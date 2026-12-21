@@ -1035,8 +1035,8 @@ namespace OrchardShift
 
         // ---------- First-person hand (pulls ears by hand) ----------
 
-        private static readonly Vector3 HandRestPos = new Vector3(0.34f, -0.34f, -0.52f);
-        private static readonly Quaternion HandRestRot = Quaternion.Euler(15f, -14f, 6f);
+        private static readonly Vector3 HandRestPos = new Vector3(0.33f, -0.33f, -0.48f);
+        private static readonly Quaternion HandRestRot = Quaternion.Euler(24f, -16f, 8f);
         private static readonly Vector3 HandReachPos = new Vector3(0.14f, -0.20f, -0.92f);
         private static readonly Quaternion HandReachRot = Quaternion.Euler(34f, -5f, 0f);
 
@@ -1047,71 +1047,103 @@ namespace OrchardShift
             handRoot.transform.localPosition = HandRestPos;
             handRoot.transform.localRotation = HandRestRot;
 
-            var sleeveMat = GaStructures.PlainLit("#6f7d4f");
-            var cuffMat = GaStructures.PlainLit("#57653d");
-            var skinMat = GaStructures.PlainLit("#c98d5f");
+            var sleeveMat = GaStructures.PlainLit("#5d6c46");
+            var cuffMat = GaStructures.PlainLit("#46543a");
+            var skinMat = GaStructures.PlainLit("#cf9868");
+            var nailMat = GaStructures.PlainLit("#e9cdb2");
+            if (skinMat.HasProperty("_Smoothness")) skinMat.SetFloat("_Smoothness", 0.38f);
+            if (nailMat.HasProperty("_Smoothness")) nailMat.SetFloat("_Smoothness", 0.6f);
 
-            var arm = MakeHandPart(handRoot.transform, PrimitiveType.Cylinder, sleeveMat, new Vector3(0.13f, -0.13f, 0.17f),
-                Quaternion.Euler(58f, 0f, -24f), new Vector3(0.10f, 0.44f, 0.10f));
-            arm.name = "Forearm";
-            var cuff = MakeHandPart(handRoot.transform, PrimitiveType.Cylinder, cuffMat, new Vector3(0.055f, -0.055f, 0.075f),
-                Quaternion.Euler(58f, 0f, -24f), new Vector3(0.115f, 0.075f, 0.115f));
-            cuff.name = "Cuff";
-            var palm = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(0f, 0f, -0.02f),
-                Quaternion.identity, new Vector3(0.16f, 0.062f, 0.20f));
+            // Palm volume from overlapping squashed spheres: main palm, domed
+            // back of the hand, thumb mound, palm pad and finger-base pad.
+            var palm = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(0f, 0f, -0.038f),
+                Quaternion.identity, new Vector3(0.082f, 0.030f, 0.105f));
             palm.name = "Palm";
+            var back = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(0f, 0.007f, -0.045f),
+                Quaternion.Euler(-4f, 0f, 0f), new Vector3(0.076f, 0.022f, 0.088f));
+            back.name = "HandBack";
+            var thenar = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(-0.027f, -0.003f, -0.026f),
+                Quaternion.Euler(0f, 28f, 0f), new Vector3(0.042f, 0.026f, 0.068f));
+            thenar.name = "ThumbMound";
+            var hypo = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(0.028f, -0.002f, -0.034f),
+                Quaternion.Euler(0f, -12f, 0f), new Vector3(0.030f, 0.020f, 0.062f));
+            hypo.name = "PalmPad";
+            var pad = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(0f, -0.004f, -0.086f),
+                Quaternion.identity, new Vector3(0.080f, 0.024f, 0.040f));
+            pad.name = "FingerPad";
 
-            // Articulated fingers: knuckle pivot -> proximal segment -> joint
-            // pivot -> distal segment + rounded fingertip. Curling the pivots
-            // closes the hand around a single ear.
+            // Fingers: pivot chains of tapered bones with joint spheres,
+            // rounded fingertips and nails.
             fingerBases = new Transform[4];
             fingerTips = new Transform[4];
-            float[] fx = { -0.051f, -0.017f, 0.017f, 0.049f };
-            float[] fl = { 0.105f, 0.122f, 0.112f, 0.086f };
+            float[] fx = { -0.0305f, -0.0102f, 0.0105f, 0.0300f };
+            float[] fl = { 0.098f, 0.112f, 0.102f, 0.078f };
+            float[] fr = { 0.0096f, 0.0102f, 0.0098f, 0.0084f };
             for (int i = 0; i < 4; i++)
             {
                 var basePivot = new GameObject("Finger" + i);
                 basePivot.transform.SetParent(handRoot.transform, false);
-                basePivot.transform.localPosition = new Vector3(fx[i], -0.006f, -0.115f);
+                basePivot.transform.localPosition = new Vector3(fx[i], -0.004f, -0.104f);
                 float l1 = fl[i] * 0.52f;
-                float l2 = fl[i] * 0.46f;
-                var prox = MakeHandPart(basePivot.transform, PrimitiveType.Cylinder, skinMat,
-                    new Vector3(0f, 0f, -l1 * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.023f, l1, 0.023f));
-                prox.name = "Proximal";
+                float l2 = fl[i] * 0.47f;
+                float r1 = fr[i];
+                float r2 = fr[i] * 0.86f;
+                MakeBone(basePivot.transform, skinMat, Vector3.zero, new Vector3(0f, 0f, -l1), r1, r1 * 1.04f);
                 var tipPivot = new GameObject("Joint" + i);
                 tipPivot.transform.SetParent(basePivot.transform, false);
                 tipPivot.transform.localPosition = new Vector3(0f, 0f, -l1);
-                var dist = MakeHandPart(tipPivot.transform, PrimitiveType.Cylinder, skinMat,
-                    new Vector3(0f, 0f, -l2 * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.020f, l2, 0.020f));
-                dist.name = "Distal";
+                MakeBone(tipPivot.transform, skinMat, Vector3.zero, new Vector3(0f, 0f, -l2), r2, r2 * 0.92f);
                 var tipBall = MakeHandPart(tipPivot.transform, PrimitiveType.Sphere, skinMat,
-                    new Vector3(0f, 0f, -l2), Quaternion.identity, new Vector3(0.020f, 0.020f, 0.020f));
+                    new Vector3(0f, 0f, -l2), Quaternion.identity, new Vector3(r2 * 1.9f, r2 * 1.7f, r2 * 2.7f));
                 tipBall.name = "Fingertip";
+                var nail = MakeHandPart(tipPivot.transform, PrimitiveType.Sphere, nailMat,
+                    new Vector3(0f, r2 * 0.72f, -l2 * 0.78f), Quaternion.Euler(-14f, 0f, 0f),
+                    new Vector3(r2 * 1.45f, 0.0035f, l2 * 0.42f));
+                nail.name = "Nail";
                 fingerBases[i] = basePivot.transform;
                 fingerTips[i] = tipPivot.transform;
             }
 
-            // Thumb on the left side of the palm, two segments.
+            // Thumb: two tapered bones riding on the thenar mound.
             var thumbPivot = new GameObject("Thumb");
             thumbPivot.transform.SetParent(handRoot.transform, false);
-            thumbPivot.transform.localPosition = new Vector3(-0.058f, -0.004f, -0.05f);
-            var t1 = MakeHandPart(thumbPivot.transform, PrimitiveType.Cylinder, skinMat,
-                new Vector3(0f, 0f, -0.0275f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.027f, 0.055f, 0.027f));
-            t1.name = "ThumbProximal";
+            thumbPivot.transform.localPosition = new Vector3(-0.034f, -0.004f, -0.028f);
+            MakeBone(thumbPivot.transform, skinMat, Vector3.zero, new Vector3(0f, 0f, -0.052f), 0.0115f, 0.011f);
             var thumbJoint = new GameObject("ThumbJoint");
             thumbJoint.transform.SetParent(thumbPivot.transform, false);
-            thumbJoint.transform.localPosition = new Vector3(0f, 0f, -0.055f);
-            var t2 = MakeHandPart(thumbJoint.transform, PrimitiveType.Cylinder, skinMat,
-                new Vector3(0f, 0f, -0.021f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.023f, 0.042f, 0.023f));
-            t2.name = "ThumbDistal";
+            thumbJoint.transform.localPosition = new Vector3(0f, 0f, -0.052f);
+            MakeBone(thumbJoint.transform, skinMat, Vector3.zero, new Vector3(0f, 0f, -0.040f), 0.0098f, 0.0092f);
             var thumbBall = MakeHandPart(thumbJoint.transform, PrimitiveType.Sphere, skinMat,
-                new Vector3(0f, 0f, -0.042f), Quaternion.identity, new Vector3(0.023f, 0.023f, 0.023f));
+                new Vector3(0f, 0f, -0.040f), Quaternion.identity, new Vector3(0.018f, 0.016f, 0.026f));
             thumbBall.name = "ThumbTip";
+            var thumbNail = MakeHandPart(thumbJoint.transform, PrimitiveType.Sphere, nailMat,
+                new Vector3(0f, 0.0072f, -0.030f), Quaternion.Euler(-14f, 0f, 0f), new Vector3(0.014f, 0.0035f, 0.020f));
+            thumbNail.name = "ThumbNail";
             thumbBase = thumbPivot.transform;
             thumbTip = thumbJoint.transform;
 
+            // Forearm: bare wrist, rolled cuff, then the sleeve leaving frame.
+            MakeBone(handRoot.transform, skinMat, new Vector3(0.004f, -0.004f, 0.030f), new Vector3(0.042f, -0.034f, 0.088f), 0.027f, 0.026f);
+            MakeBone(handRoot.transform, cuffMat, new Vector3(0.040f, -0.032f, 0.084f), new Vector3(0.062f, -0.052f, 0.118f), 0.031f, 0.030f);
+            MakeBone(handRoot.transform, sleeveMat, new Vector3(0.058f, -0.049f, 0.112f), new Vector3(0.135f, -0.135f, 0.235f), 0.033f, 0.031f);
+
             SetHandCurl(handCurl);
             handRoot.SetActive(false);
+        }
+
+        /// <summary>Cylinder bone from a to b with a joint sphere at b (parent space).</summary>
+        private GameObject MakeBone(Transform parent, Material material, Vector3 a, Vector3 b, float radius, float endRadius)
+        {
+            Vector3 dir = b - a;
+            float len = dir.magnitude;
+            var seg = MakeHandPart(parent, PrimitiveType.Cylinder, material, (a + b) * 0.5f,
+                len > 1e-6f ? Quaternion.FromToRotation(Vector3.up, dir / len) : Quaternion.identity,
+                new Vector3(radius * 2f, Mathf.Max(0.001f, len), radius * 2f));
+            seg.name = "Bone";
+            var joint = MakeHandPart(parent, PrimitiveType.Sphere, material, b,
+                Quaternion.identity, new Vector3(endRadius * 2f, endRadius * 2f, endRadius * 2f));
+            joint.name = "JointBall";
+            return seg;
         }
 
         private GameObject MakeHandPart(Transform parent, PrimitiveType type, Material material, Vector3 localPos, Quaternion localRot, Vector3 localScale)
@@ -1130,7 +1162,11 @@ namespace OrchardShift
             return part;
         }
 
-        /// <summary>Curls the fingers/thumb (0 = open, 1 = closed around an ear).</summary>
+        private static readonly float[] FingerRestBase = { 10f, 6f, 8f, 14f };
+        private static readonly float[] FingerRestTip = { 14f, 10f, 12f, 20f };
+
+        /// <summary>Curls the fingers/thumb (0 = open, 1 = closed around an ear),
+        /// on top of a relaxed natural resting curve.</summary>
         private void SetHandCurl(float curl)
         {
             if (fingerBases != null)
@@ -1138,14 +1174,14 @@ namespace OrchardShift
                 for (int i = 0; i < fingerBases.Length; i++)
                 {
                     float splay = (1.5f - i) * 4f;
-                    fingerBases[i].localRotation = Quaternion.Euler(-(8f + 62f * curl), splay, 0f);
-                    fingerTips[i].localRotation = Quaternion.Euler(-(12f + 78f * curl), 0f, 0f);
+                    fingerBases[i].localRotation = Quaternion.Euler(-(FingerRestBase[i] + 58f * curl), splay, 0f);
+                    fingerTips[i].localRotation = Quaternion.Euler(-(FingerRestTip[i] + 72f * curl), 0f, 0f);
                 }
             }
             if (thumbBase != null)
             {
-                thumbBase.localRotation = Quaternion.Euler(-(10f + 48f * curl), 38f - 16f * curl, 10f);
-                thumbTip.localRotation = Quaternion.Euler(-(8f + 55f * curl), 0f, 0f);
+                thumbBase.localRotation = Quaternion.Euler(-(8f + 46f * curl), 42f - 18f * curl, 10f);
+                thumbTip.localRotation = Quaternion.Euler(-(6f + 52f * curl), 0f, 0f);
             }
         }
 
