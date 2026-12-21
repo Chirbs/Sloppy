@@ -67,7 +67,7 @@ namespace OrchardShift
             var header = Panel(root, "Farm status", new Vector2(24, -24), new Vector2(560, 168), new Color(.06f, .075f, .055f, .88f), TextAnchor.UpperLeft);
             Label(header.transform, "Game title", "ЗОЛОТОЕ ПОЛЕ  ·  СБОР И ПЕРЕРАБОТКА", 19, new Vector2(18, -12), new Vector2(520, 30), Gold, FontStyle.Bold, TextAnchor.UpperLeft);
             hudText = Label(header.transform, "Harvest statistics", "", 16, new Vector2(18, -48), new Vector2(524, 110), Color.white, FontStyle.Normal, TextAnchor.UpperLeft);
-            Label(root, "Controls", "WASD — движение    Shift — бег    E — действие    U — магазин    T — свет    V — камера    H — агротех    Esc — пауза    F5 — сохранить", 14, new Vector2(28, -216), new Vector2(1240, 30), new Color(1f, 1f, 1f, .85f), FontStyle.Normal, TextAnchor.MiddleLeft);
+            Label(root, "Controls", "WASD — движение    Shift — бег    E — действие    U — магазин    T — свет    B — погода    N — время    O — скорость    ,/. — час    V — камера    H — агротех    Esc — пауза    F5 — сохранить", 14, new Vector2(28, -216), new Vector2(1500, 30), new Color(1f, 1f, 1f, .85f), FontStyle.Normal, TextAnchor.MiddleLeft);
 
             var objective = Panel(root, "Objective", new Vector2(-24, -24), new Vector2(440, 118), new Color(.06f, .075f, .055f, .88f), TextAnchor.UpperRight);
             contractText = Label(objective.transform, "Current grain contract", "", 16, new Vector2(-12, -14), new Vector2(410, 34), Gold, FontStyle.Bold, TextAnchor.UpperRight);
@@ -115,7 +115,7 @@ namespace OrchardShift
             wheatBarFill.raycastTarget = false;
             wheatBarText = Label(wheatBar.transform, "Wheat progress text", "", 15, new Vector2(0, 6), new Vector2(730, 26), Gold, FontStyle.Bold, TextAnchor.MiddleCenter);
 
-            atmosphereText = Label(root, "Atmosphere label", "", 13, new Vector2(-28, -152), new Vector2(440, 24), new Color(1f, 1f, 1f, .8f), FontStyle.Normal, TextAnchor.UpperRight);
+            atmosphereText = Label(root, "Atmosphere label", "", 13, new Vector2(-28, -150), new Vector2(680, 48), new Color(1f, 1f, 1f, .8f), FontStyle.Normal, TextAnchor.UpperRight);
 
             // Agrotech overlay (panel 04): green brackets, radar readout and a
             // target-lock line. Hidden until [H] is pressed.
@@ -199,7 +199,7 @@ namespace OrchardShift
             primaryTitle = MakeTitleButton(titlePanel.transform, "Primary", "ПРОДОЛЖИТЬ", new Vector2(0, 60), game.StartOrContinue).GetComponentInChildren<Text>();
             newGameButton = MakeTitleButton(titlePanel.transform, "New game", "НОВАЯ ИГРА  (сброс прогресса)", new Vector2(0, -20), game.StartNewGame);
             MakeTitleButton(titlePanel.transform, "Quit", "ВЫХОД", new Vector2(0, -100), game.QuitGame);
-            Label(titlePanel.transform, "Title controls", "WASD — движение · E — действие · U — магазин · T — свет · V — камера · H — агротех · Esc — пауза · F5 — сохранить", 16, new Vector2(0, -460), new Vector2(1500, 40), new Color(1f, 1f, 1f, .7f), FontStyle.Normal, TextAnchor.MiddleCenter);
+            Label(titlePanel.transform, "Title controls", "WASD — движение · E — действие · U — магазин · T — свет · B — погода · N — время · O — скорость · ,/. — час · V — камера · H — агротех · Esc — пауза · F5 — сохранить", 16, new Vector2(0, -460), new Vector2(1700, 40), new Color(1f, 1f, 1f, .7f), FontStyle.Normal, TextAnchor.MiddleCenter);
 
             // ---- Pause menu ----
             pausePanel = Panel(root, "Pause menu", Vector2.zero, new Vector2(560, 560), PanelBg, TextAnchor.MiddleCenter);

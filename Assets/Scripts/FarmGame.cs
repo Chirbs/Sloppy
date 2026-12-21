@@ -145,6 +145,7 @@ namespace OrchardShift
                 bool insideCrop = listener.x > -23.5f && listener.x < 23.5f
                                   && listener.z > 3.5f && listener.z < 4f + fieldLength;
                 audio?.SetRustle(insideCrop ? (player.IsInVehicle ? .35f : .8f) : 0f);
+                audio?.SetWind(AtmosphereSystem.CurrentWindStrength);
             }
 
             if (!titleOpen && !pauseOpen && !victoryOpen)
@@ -156,6 +157,11 @@ namespace OrchardShift
             saveTimer -= dt;
             if (saveTimer <= 0f && !titleOpen) SaveGame();
             if (audio != null) audio.Tick(dt, !InputLocked);
+            if (atmosphere != null && audio != null)
+            {
+                float thunder = atmosphere.ConsumeThunder();
+                if (thunder > .01f) audio.Play("thunder", .35f + thunder * .65f);
+            }
 
             hudTimer -= dt;
             if (hudTimer <= 0f && !titleOpen)
@@ -175,6 +181,11 @@ namespace OrchardShift
             if (!InputLocked && Input.GetKeyDown(KeyCode.T)) CycleAtmospherePreset();
             if (!InputLocked && Input.GetKeyDown(KeyCode.V)) CycleCameraFilter();
             if (!InputLocked && Input.GetKeyDown(KeyCode.H)) ToggleAgrotech();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.B)) CycleWeather();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.N)) ToggleTimeFlow();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.O)) CycleTimeSpeed();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.Comma)) ScrubTime(-1f);
+            if (!InputLocked && Input.GetKeyDown(KeyCode.Period)) ScrubTime(1f);
             if (Input.GetKeyDown(KeyCode.U) && !titleOpen && !pauseOpen && !victoryOpen) ToggleWorkshop();
             if (Input.GetKeyDown(KeyCode.Escape) && !titleOpen && !victoryOpen)
             {
@@ -709,6 +720,38 @@ namespace OrchardShift
             RefreshAtmosphereUi();
         }
 
+        public void CycleWeather()
+        {
+            if (atmosphere == null || InputLocked) return;
+            atmosphere.CycleWeather();
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
+        public void ToggleTimeFlow()
+        {
+            if (atmosphere == null || InputLocked) return;
+            atmosphere.ToggleAutoTime();
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
+        public void CycleTimeSpeed()
+        {
+            if (atmosphere == null || InputLocked) return;
+            atmosphere.CycleTimeSpeed();
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
+        public void ScrubTime(float hours)
+        {
+            if (atmosphere == null || InputLocked) return;
+            atmosphere.ScrubTime(hours);
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
         public void ToggleAgrotech()
         {
             if (atmosphere == null || InputLocked) return;
@@ -735,14 +778,16 @@ namespace OrchardShift
             if (world == null || player == null || player.ViewCamera == null) return;
             atmosphere = gameObject.AddComponent<AtmosphereSystem>();
             atmosphere.Initialize(world.SunLight, world.SkyMaterial, gradeVolume, player.ViewCamera,
-                world.Headlights, world.GroundMaterials, world.SkyFillLight);
+                world.Headlights, world.GroundMaterials, world.SkyFillLight,
+                world.CloudMaterial, world.CloudDrift, world.PuddleMaterial,
+                world.PuddleTransforms, world.WaterMaterial);
             RefreshAtmosphereUi();
         }
 
         private void RefreshAtmosphereUi()
         {
             if (atmosphere == null || ui == null) return;
-            ui.SetAtmosphereLabel($"СВЕТ: {atmosphere.PresetName}  [T]   ·   КАМЕРА: {atmosphere.FilterName}  [V]   ·   АГРОТЕХ: {(arEnabled ? "ВКЛ" : "ВЫКЛ")} [H]");
+            ui.SetAtmosphereLabel($"{atmosphere.TimeLabel} {(atmosphere.AutoTime ? atmosphere.TimeSpeedName : "ПАУЗА")} · СВЕТ: {atmosphere.PresetName} [T] · ПОГОДА: {atmosphere.WeatherName} [B]\nКАМЕРА: {atmosphere.FilterName} [V] · АГРОТЕХ: {(arEnabled ? "ВКЛ" : "ВЫКЛ")} [H]");
             ui.SetArVisible(arEnabled);
             ui.SetArStatus(ArStatusText());
         }

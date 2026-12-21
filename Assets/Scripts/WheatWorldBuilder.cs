@@ -50,12 +50,20 @@ namespace OrchardShift
         private Light sunLight;
         private Light fillLight;
         private Material skyMaterial;
+        private Material cloudMaterial;
+        private CloudField cloudField;
+        private readonly List<Transform> puddleTransforms = new List<Transform>();
         private readonly List<Light> headlights = new List<Light>();
         private readonly List<Material> groundMaterials = new List<Material>();
         public WheatPatch Wheat { get; private set; }
         public Light SunLight => sunLight;
         public Light SkyFillLight => fillLight;
         public Material SkyMaterial => skyMaterial;
+        public Material CloudMaterial => cloudMaterial;
+        public CloudField CloudDrift => cloudField;
+        public Material PuddleMaterial => puddleMaterial;
+        public List<Transform> PuddleTransforms => puddleTransforms;
+        public Material WaterMaterial => waterMaterial;
         public List<Light> Headlights => headlights;
         public List<Material> GroundMaterials => groundMaterials;
 
@@ -79,6 +87,8 @@ namespace OrchardShift
             CreateFarmSilo();
             CreateScannedRocks();
             CreateScannedFarmProps();
+            CreateScannedPlants();
+            CreateWindmill();
             CreateTrees();
             CreateHayAndCrates();
             CreatePowerLines();
@@ -87,6 +97,7 @@ namespace OrchardShift
             CreateClouds();
             CreateGrass();
             CreateDistantTractor();
+            CreateBirds();
             CreateTreeLine();
             Butterflies.Create(worldRoot);
         }
@@ -109,7 +120,8 @@ namespace OrchardShift
         {
             wheatAlbedo = Resources.Load<Texture2D>("Textures/wheat_albedo");
             soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(140f, 140f));
-            roadMaterial = Textured("Textures/field_soil_albedo", new Color(.92f, .88f, .80f), .08f, new Vector2(2f, 100f));
+            roadMaterial = Textured("Textures/stony_dirt_path_albedo", new Color(.98f, .94f, .88f), .12f, new Vector2(2f, 100f));
+            ApplyPhotoGroundMaps(roadMaterial, "stony_dirt_path", .7f);
             dirtMaterial = Textured("Textures/field_soil_albedo", new Color(.78f, .70f, .58f), .06f, new Vector2(6f, 3f));
             barnSidingMaterial = Textured("Textures/barn_red_siding_albedo", Color.white, .16f, new Vector2(2f, 2f));
             concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .15f, new Vector2(8f, 5f));
@@ -120,9 +132,25 @@ namespace OrchardShift
             yellowPaintMaterial = Textured("Textures/harvester_yellow_paint_albedo", Color.white, .45f, new Vector2(2f, 2f));
             yellowPaintMaterial.SetFloat("_Metallic", 0f);
             tireMaterial = Textured("Textures/farm_tire_rubber_albedo", Color.white, .18f, new Vector2(1f, 1f));
-            meadowMaterial = Textured("Textures/leafy_grass_albedo", Color.white, .05f, new Vector2(140f, 140f));
-            puddleMaterial = Plain(new Color(.28f, .36f, .40f), 1f);
-            puddleMaterial.SetFloat("_Metallic", .35f);
+            meadowMaterial = Textured("Textures/sparse_grass_albedo", Color.white, .08f, new Vector2(140f, 140f));
+            ApplyPhotoGroundMaps(meadowMaterial, "sparse_grass", .55f);
+            puddleMaterial = Plain(new Color(.28f, .36f, .40f, .55f), .95f);
+            puddleMaterial.SetFloat("_Surface", 1f);
+            puddleMaterial.SetFloat("_Blend", 0f);
+            puddleMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            puddleMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            puddleMaterial.SetFloat("_ZWrite", 0f);
+            puddleMaterial.SetFloat("_Metallic", .05f);
+            puddleMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            puddleMaterial.SetOverrideTag("RenderType", "Transparent");
+            puddleMaterial.renderQueue = (int)RenderQueue.Transparent;
+            var puddleNormal = Resources.Load<Texture2D>("Textures/puddle_normal");
+            if (puddleNormal != null)
+            {
+                puddleMaterial.SetTexture("_BumpMap", puddleNormal);
+                puddleMaterial.SetFloat("_BumpScale", .35f);
+                puddleMaterial.EnableKeyword("_NORMALMAP");
+            }
             headlightLensMaterial = Plain(new Color(1f, .96f, .82f), .9f);
             headlightLensMaterial.SetFloat("_Metallic", .2f);
             beaconMaterial = Plain(new Color(1f, .55f, .12f), .4f);
@@ -168,10 +196,14 @@ namespace OrchardShift
             }
             else Debug.LogWarning("Missing wheat head texture; using geometric fallback.");
 
-            canopyA = PlainWind(new Color(.22f, .40f, .15f), .18f, .5f);
-            canopyB = PlainWind(new Color(.30f, .48f, .18f), .18f, .5f);
-            canopyC = PlainWind(new Color(.18f, .35f, .14f), .18f, .5f);
-            barkMaterial = PlainWind(new Color(.32f, .24f, .16f), .2f, .12f);
+            canopyA = PlainWind(new Color(.62f, .86f, .52f), .16f, .5f);
+            canopyB = PlainWind(new Color(.74f, .92f, .58f), .16f, .5f);
+            canopyC = PlainWind(new Color(.52f, .78f, .46f), .16f, .5f);
+            barkMaterial = PlainWind(new Color(.96f, .90f, .82f), .18f, .12f);
+            ApplyGeneratedMaps(canopyA, "canopy_leaf", new Vector2(3f, 2f), new Vector2(0f, 0f), .75f);
+            ApplyGeneratedMaps(canopyB, "canopy_leaf", new Vector2(3f, 2f), new Vector2(.37f, .61f), .75f);
+            ApplyGeneratedMaps(canopyC, "canopy_leaf", new Vector2(3f, 2f), new Vector2(.73f, .19f), .75f);
+            ApplyGeneratedMaps(barkMaterial, "bark", new Vector2(1.5f, 3f), Vector2.zero, .9f);
             stubbleMaterial = new Material(WindSoftShader())
             {
                 mainTexture = GrassTexture(),
@@ -188,7 +220,14 @@ namespace OrchardShift
             roofMaterial = Textured("Textures/worn_corrugated_iron_albedo", Color.white, .28f, new Vector2(3f, 4f));
             hayMaterial = Textured("Textures/wheat_albedo", new Color(.88f, .82f, .62f), .18f, new Vector2(2f, 2f));
             waterMaterial = Plain(new Color(.16f, .30f, .34f), .98f);
-            waterMaterial.SetFloat("_Metallic", .25f);
+            waterMaterial.SetFloat("_Metallic", .05f);
+            var waterNormal = Resources.Load<Texture2D>("Textures/puddle_normal");
+            if (waterNormal != null)
+            {
+                waterMaterial.SetTexture("_BumpMap", waterNormal);
+                waterMaterial.SetFloat("_BumpScale", .16f);
+                waterMaterial.EnableKeyword("_NORMALMAP");
+            }
             hillMaterial = Textured("Textures/leafy_grass_albedo", new Color(.88f, .92f, .82f), .05f, new Vector2(8f, 4f));
             wireMaterial = Plain(new Color(.16f, .16f, .17f), .5f);
             groundMaterials.Clear();
@@ -252,6 +291,55 @@ namespace OrchardShift
         private static void SetSmoothness(Material material, float value)
         {
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", value);
+        }
+
+        // CC0 Poly Haven ground maps: diffuse/normal arrive via Textured(); the
+        // packed mask (G=AO, A=1-roughness) feeds URP metallic and smoothness.
+        private static void ApplyPhotoGroundMaps(Material material, string baseName, float bumpScale)
+        {
+            if (material == null) return;
+            var mask = Resources.Load<Texture2D>("Textures/" + baseName + "_mask");
+            if (mask == null)
+            {
+                Debug.LogWarning("Missing PBR mask: " + baseName);
+                return;
+            }
+            material.SetTexture("_MetallicGlossMap", mask);
+            material.SetTexture("_OcclusionMap", mask);
+            material.SetFloat("_Metallic", 1f);
+            material.SetFloat("_Smoothness", 1f);
+            material.SetFloat("_OcclusionStrength", .85f);
+            material.EnableKeyword("_METALLICSPECGLOSSMAP");
+            material.EnableKeyword("_OCCLUSIONMAP");
+            if (material.HasProperty("_BumpScale")) material.SetFloat("_BumpScale", bumpScale);
+        }
+
+        // Original procedural maps (see Tools/generate_own_textures.py). Each
+        // canopy tint gets a different texture offset so crowns do not repeat.
+        private static void ApplyGeneratedMaps(Material material, string baseName, Vector2 tiling, Vector2 offset, float bumpScale)
+        {
+            if (material == null) return;
+            var albedo = Resources.Load<Texture2D>("Textures/" + baseName + "_albedo");
+            if (albedo == null) albedo = Resources.Load<Texture2D>("Textures/" + baseName);
+            var normal = Resources.Load<Texture2D>("Textures/" + baseName + "_normal");
+            if (albedo != null)
+            {
+                material.mainTexture = albedo;
+                if (material.HasProperty("_BaseMap"))
+                {
+                    material.SetTexture("_BaseMap", albedo);
+                    material.SetTextureScale("_BaseMap", tiling);
+                    material.SetTextureOffset("_BaseMap", offset);
+                }
+            }
+            if (normal != null && material.HasProperty("_BumpMap"))
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetTextureScale("_BumpMap", tiling);
+                material.SetTextureOffset("_BumpMap", offset);
+                material.SetFloat("_BumpScale", bumpScale);
+                material.EnableKeyword("_NORMALMAP");
+            }
         }
 
         // ------------------------------------------------------------------ sky & light
@@ -361,6 +449,7 @@ namespace OrchardShift
                 puddle.transform.position = spot;
                 puddle.transform.localScale = new Vector3(2.6f, .02f, 1.7f);
                 puddle.GetComponent<Renderer>().sharedMaterial = puddleMaterial;
+                puddleTransforms.Add(puddle.transform);
                 UnityEngine.Object.Destroy(puddle.GetComponent<Collider>());
             }
         }
@@ -1079,6 +1168,140 @@ namespace OrchardShift
             foreach (var renderer in instance.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = material;
         }
 
+        // Poly Haven CC0 plants (shrub_02 / weed_plant_02), converted to OBJ by
+        // Tools/convert_polyhaven_plants.py. Instances are normalized by their
+        // rendered bounds so the scans settle on the ground at a natural size.
+        private void CreateScannedPlants()
+        {
+            var shrubPrefab = Resources.Load<GameObject>("Models/shrub_02");
+            var weedPrefab = Resources.Load<GameObject>("Models/weed_plant_02");
+            var shrubMaterial = Textured("Textures/shrub_02_albedo", Color.white, .16f, Vector2.one);
+            var weedMaterial = Textured("Textures/weed_plant_02_albedo", Color.white, .2f, Vector2.one);
+
+            if (shrubPrefab != null)
+            {
+                PlaceScannedPlant(shrubPrefab, shrubMaterial, new Vector3(-52f, 0f, -14f), 20f, 1.15f, false);
+                PlaceScannedPlant(shrubPrefab, shrubMaterial, new Vector3(49f, 0f, -20f), 140f, .95f, false);
+                PlaceScannedPlant(shrubPrefab, shrubMaterial, new Vector3(-54f, 0f, 44f), 260f, 1.3f, false);
+                PlaceScannedPlant(shrubPrefab, shrubMaterial, new Vector3(52f, 0f, 74f), 80f, 1.05f, false);
+            }
+            else Debug.LogWarning("Missing scanned model: shrub_02");
+
+            if (weedPrefab != null)
+            {
+                // The weed scan lies along its local X axis; roll it upright so
+                // the long stem stands vertically after normalization.
+                PlaceScannedPlant(weedPrefab, weedMaterial, new Vector3(-20f, 0f, -18f), 15f, .48f, true);
+                PlaceScannedPlant(weedPrefab, weedMaterial, new Vector3(20f, 0f, -19f), 115f, .55f, true);
+                PlaceScannedPlant(weedPrefab, weedMaterial, new Vector3(-49f, 0f, 39f), 205f, .5f, true);
+                PlaceScannedPlant(weedPrefab, weedMaterial, new Vector3(35f, 0f, 132f), 300f, .6f, true);
+                PlaceScannedPlant(weedPrefab, weedMaterial, new Vector3(-31f, 0f, 150f), 75f, .55f, true);
+            }
+            else Debug.LogWarning("Missing scanned model: weed_plant_02");
+        }
+
+        private void PlaceScannedPlant(GameObject prefab, Material material, Vector3 position, float yaw,
+            float targetHeight, bool standLongAxisUpright)
+        {
+            var instance = UnityEngine.Object.Instantiate(prefab, worldRoot, false);
+            instance.name = "Poly Haven plant";
+            instance.transform.rotation = standLongAxisUpright
+                ? Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(0f, 0f, 90f)
+                : Quaternion.Euler(0f, yaw, 0f);
+            var renderers = instance.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0)
+            {
+                UnityEngine.Object.Destroy(instance);
+                return;
+            }
+            foreach (var renderer in renderers) renderer.sharedMaterial = material;
+            foreach (var collider in instance.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(collider);
+
+            var bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            if (bounds.size.y < .01f || bounds.size.y > 10000f)
+            {
+                UnityEngine.Object.Destroy(instance);
+                return;
+            }
+            instance.transform.localScale *= targetHeight / bounds.size.y;
+            bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            instance.transform.position += new Vector3(
+                position.x - bounds.center.x, position.y - bounds.min.y, position.z - bounds.center.z);
+        }
+
+        // Classic multi-blade farm windmill east of the field. The fan spins
+        // with the live weather wind, so a storm front visibly hurries it.
+        private void CreateWindmill()
+        {
+            var root = new GameObject("Farm windmill");
+            root.transform.SetParent(worldRoot, false);
+            root.transform.position = new Vector3(48f, 0f, 118f);
+            root.transform.rotation = Quaternion.Euler(0f, -32f, 0f);
+
+            const float towerHeight = 11.25f;
+            foreach (float sx in new[] { -1f, 1f })
+            foreach (float sz in new[] { -1f, 1f })
+            {
+                Vector3 bottom = new Vector3(sx * 1.75f, 0f, sz * 1.75f);
+                Vector3 top = new Vector3(sx * .48f, towerHeight, sz * .48f);
+                Vector3 dir = top - bottom;
+                var leg = CreateVehiclePart(root.transform, "Windmill leg", (bottom + top) * .5f,
+                    new Vector3(.16f, dir.magnitude, .16f), steelMaterial);
+                leg.transform.localRotation = Quaternion.FromToRotation(Vector3.up, dir.normalized);
+            }
+            foreach (float level in new[] { 2.8f, 5.6f, 8.4f })
+            {
+                float half = Mathf.Lerp(1.75f, .48f, level / towerHeight);
+                CreateVehiclePart(root.transform, "Windmill brace", new Vector3(0f, level, half), new Vector3(half * 2f, .09f, .09f), steelMaterial);
+                CreateVehiclePart(root.transform, "Windmill brace", new Vector3(0f, level, -half), new Vector3(half * 2f, .09f, .09f), steelMaterial);
+                CreateVehiclePart(root.transform, "Windmill brace", new Vector3(half, level, 0f), new Vector3(.09f, .09f, half * 2f), steelMaterial);
+                CreateVehiclePart(root.transform, "Windmill brace", new Vector3(-half, level, 0f), new Vector3(.09f, .09f, half * 2f), steelMaterial);
+            }
+            CreateVehiclePart(root.transform, "Windmill platform", new Vector3(0f, towerHeight, 0f), new Vector3(1.5f, .12f, 1.5f), woodMaterial);
+            CreateVehiclePart(root.transform, "Windmill motor", new Vector3(0f, 11.95f, .1f), new Vector3(.55f, .5f, 1.15f), steelMaterial);
+
+            // Tail boom and vane stay fixed while the fan in front of it turns.
+            CreateVehiclePart(root.transform, "Windmill tail boom", new Vector3(0f, 12f, -1.45f), new Vector3(.09f, .09f, 2.9f), steelMaterial);
+            CreateVehiclePart(root.transform, "Windmill tail vane", new Vector3(0f, 12f, -2.95f), new Vector3(.06f, 1.25f, 1.5f), barnSidingMaterial);
+
+            var fan = new GameObject("Windmill fan");
+            fan.transform.SetParent(root.transform, false);
+            fan.transform.localPosition = new Vector3(0f, 12f, .72f);
+            var spin = fan.AddComponent<SpinBehavior>();
+            spin.localAxis = Vector3.forward;
+            spin.degreesPerSecond = 48f;
+            spin.useGlobalWind = true;
+
+            var hub = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            hub.name = "Windmill hub";
+            hub.transform.SetParent(fan.transform, false);
+            hub.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            hub.transform.localScale = new Vector3(.55f, .38f, .55f);
+            hub.GetComponent<Renderer>().sharedMaterial = steelMaterial;
+            UnityEngine.Object.Destroy(hub.GetComponent<Collider>());
+
+            const int bladeCount = 14;
+            float step = 360f / bladeCount;
+            for (int i = 0; i < bladeCount; i++)
+            {
+                float angle = i * step;
+                float rad = angle * Mathf.Deg2Rad;
+                var bladeDirection = new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f);
+                var blade = CreateVehiclePart(fan.transform, "Windmill blade", bladeDirection * 1.02f,
+                    new Vector3(.38f, 1.6f, .045f), i % 2 == 0 ? steelMaterial : trimMaterial);
+                blade.transform.localRotation = Quaternion.Euler(0f, 0f, angle - 90f);
+
+                float rimAngle = angle + step * .5f;
+                float rimRad = rimAngle * Mathf.Deg2Rad;
+                float rimRadius = 1.68f * Mathf.Cos(step * .5f * Mathf.Deg2Rad);
+                var rim = CreateVehiclePart(fan.transform, "Windmill rim", new Vector3(Mathf.Cos(rimRad), Mathf.Sin(rimRad), 0f) * rimRadius,
+                    new Vector3(.07f, .86f, .06f), steelMaterial);
+                rim.transform.localRotation = Quaternion.Euler(0f, 0f, rimAngle);
+            }
+        }
+
         private void CreateTrees()
         {
             var random = new System.Random(30177);
@@ -1344,28 +1567,47 @@ namespace OrchardShift
             }
         }
 
-        // A dark tractor silhouette working the far lane, as on the horizon of
-        // every reference panel. Static and non-colliding by design.
+        // A dark tractor working the far east lane, as on the horizon of every
+        // reference panel. It ping-pongs between yard and tree line with its
+        // wheels turning; non-colliding by design.
         private void CreateDistantTractor()
         {
             var tractor = new GameObject("Distant tractor on the lane");
             tractor.transform.SetParent(worldRoot, false);
             tractor.transform.position = new Vector3(27f, 0f, 128f);
-            tractor.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            tractor.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
             var darkPaint = Plain(new Color(.16f, .17f, .15f), .3f);
+            CreateVehiclePart(tractor.transform, "Tractor hood", new Vector3(0f, 1.25f, 1.05f), new Vector3(1.25f, .65f, 1.2f), darkPaint);
             CreateVehiclePart(tractor.transform, "Tractor body", new Vector3(0f, 1.1f, 0f), new Vector3(1.6f, 1.1f, 2.6f), darkPaint);
-            CreateVehiclePart(tractor.transform, "Tractor cab", new Vector3(0f, 2.1f, -.3f), new Vector3(1.3f, .9f, 1.2f), darkPaint);
+            CreateVehiclePart(tractor.transform, "Tractor cab", new Vector3(0f, 2.1f, -.55f), new Vector3(1.3f, .9f, 1.2f), darkPaint);
+            CreateVehiclePart(tractor.transform, "Tractor exhaust", new Vector3(.45f, 1.95f, .85f), new Vector3(.12f, .9f, .12f), darkPaint);
+
+            var wheelPivots = new List<Transform>();
             foreach (float side in new[] { -1f, 1f })
+            foreach (var wheelSpec in new[] { new Vector3(1.02f, .42f, .84f), new Vector3(-1.02f, .62f, 1.24f) })
             {
+                var pivot = new GameObject("Wheel pivot");
+                pivot.transform.SetParent(tractor.transform, false);
+                pivot.transform.localPosition = new Vector3(side * .88f, wheelSpec.y, wheelSpec.x);
                 var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 wheel.name = "Tractor wheel";
-                wheel.transform.SetParent(tractor.transform, false);
-                wheel.transform.localPosition = new Vector3(side * .85f, .55f, .7f);
+                wheel.transform.SetParent(pivot.transform, false);
                 wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                wheel.transform.localScale = new Vector3(.55f, .25f, .55f);
+                wheel.transform.localScale = new Vector3(wheelSpec.z, .22f, wheelSpec.z);
                 wheel.GetComponent<Renderer>().sharedMaterial = tireMaterial;
                 UnityEngine.Object.Destroy(wheel.GetComponent<Collider>());
+                wheelPivots.Add(pivot.transform);
             }
+
+            var motion = tractor.AddComponent<DistantTractorMotion>();
+            motion.wheelRadius = .55f;
+            motion.Initialize(wheelPivots.ToArray());
+        }
+
+        // Swallows circling the field and pond while the light allows.
+        private void CreateBirds()
+        {
+            BirdFlock.Create(worldRoot);
         }
 
         // Continuous dark tree line on the northern horizon, closing the field
@@ -1399,7 +1641,8 @@ namespace OrchardShift
 
         private void CreateClouds()
         {
-            var texture = BuildCloudTexture();
+            var generatedCloud = Resources.Load<Texture2D>("Textures/cloud_texture");
+            var texture = generatedCloud != null ? generatedCloud : BuildCloudTexture();
             var material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             material.SetFloat("_Surface", 1f);
             material.SetFloat("_Blend", 0f);
@@ -1436,6 +1679,8 @@ namespace OrchardShift
             }
             var drift = root.AddComponent<CloudField>();
             drift.Initialize(transforms, speeds);
+            cloudField = drift;
+            cloudMaterial = material;
         }
 
         private static Texture2D BuildCloudTexture()
@@ -1561,8 +1806,13 @@ namespace OrchardShift
 
         private static Texture2D grassTextureCache;
 
-        private static Texture2D GrassTexture() =>
-            grassTextureCache != null ? grassTextureCache : (grassTextureCache = BuildGrassTexture());
+        private static Texture2D GrassTexture()
+        {
+            if (grassTextureCache != null) return grassTextureCache;
+            var generated = Resources.Load<Texture2D>("Textures/grass_blades_albedo");
+            grassTextureCache = generated != null ? generated : BuildGrassTexture();
+            return grassTextureCache;
+        }
 
         private static Texture2D BuildGrassTexture()
         {
