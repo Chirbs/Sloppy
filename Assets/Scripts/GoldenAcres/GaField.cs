@@ -19,16 +19,20 @@ namespace OrchardShift
     /// </summary>
     public sealed class GaField
     {
-        private const float NearDist = 40f;
-        private const float FarDist = 86f;
-        private const int ChunkBudget = 92;
-        private const int CacheSize = ChunkBudget + 20;
+        private const float Lod0Dist = 45f;
+        private const float Lod1Dist = 140f;
+        private const float Lod2Dist = 300f;
+        private const float FastLod0Dist = 20f;
+        private const float FastLod1Dist = 80f;
+        private const float FastLod2Dist = 200f;
+        private const int Lod0Budget = 128;
+        private const int Lod1Budget = 240;
+        private const int Lod2Budget = 480;
+        private const int CacheSize = Lod0Budget + Lod1Budget + Lod2Budget + 60;
         private const int PlantsPerChunkSide = 32; // 8 m chunk / 0.25 m spacing
         private const int TilesPerChunkSide = 4;   // 8 m chunk / 2 m tile
-        /// <summary>Seconds per ear pull animation (upgrade-tunable).</summary>
-        public float PullDurationSeconds = 0.55f;
-        /// <summary>Delay between consecutive ears in a tile pull.</summary>
-        public float PullStaggerSeconds = 0.045f;
+        /// <summary>Seconds for one ear grab-and-pull cycle (upgrade-tunable).</summary>
+        public float PullDurationSeconds = 0.7f;
         /// <summary>Max distance for aiming at a ripe tile.</summary>
         public float PullReachMeters = 3.4f;
         /// <summary>Fallback search radius for a free tile near the player.</summary>
@@ -48,9 +52,13 @@ namespace OrchardShift
         public Action<Vector3> OnEarPulled;
         public Action<int> OnTileComplete;
 
-        public bool IsPulling => currentTile >= 0;
-        /// <summary>Progress of the lead ear in the active pull (0..1).</summary>
+        public bool IsPulling => activePull != null;
+        /// <summary>Progress of the current single-ear pull (0..1).</summary>
         public float PullProgress01 { get; private set; }
+        /// <summary>Where the hand grips the ear right now (world).</summary>
+        public Vector3 PullGripPoint { get; private set; }
+        /// <summary>0 = fingers open, 1 = fingers closed around the ear.</summary>
+        public float PullGrab01 { get; private set; }
         public Vector3 PullPoint { get; private set; }
 
         private Transform root;
@@ -70,9 +78,10 @@ namespace OrchardShift
         private int revision;
 
         private int currentTile = -1;
-        private int earsRemaining;
-        private readonly List<EarPull> pulls = new List<EarPull>();
-        private readonly List<ChunkSlot> dirtySlots = new List<ChunkSlot>();
+        private EarPull activePull;
+        /// <summary>Per-tile pulled-ear bitmasks for tiles being stripped by hand
+        /// (bit i = plant i of the tile already pulled out, left as stubble).</summary>
+        private readonly Dictionary<int, ulong> partialPulls = new Dictionary<int, ulong>();
 
         // Build scratch buffers (reused across chunk builds).
         private readonly List<Vector3> sPos = new List<Vector3>(17000);
@@ -112,11 +121,12 @@ namespace OrchardShift
             public ChunkSlot Slot;
             public int VertexStart;
             public int VertexCount;
-            public Vector2 Dir;
-            public Vector3 HeadPoint;
-            public float Delay;
+            public int Tile;
+            public int PlantInTile; // 0..63
+            public Vector3 HeadPoint; // standing ear-head point (world)
+            public Vector3 GripStart; // hand grip point when the reach began (world)
+            public Vector3 GripEnd;   // where the hand ends the pull (world)
             public float Age;
-            public bool Started;
             public bool Done;
         }
 
@@ -193,8 +203,8 @@ namespace OrchardShift
             canopyMaterial.SetTexture("_MainTex", MakeCoverTexture());
             canopyMaterial.SetTexture("_HarvestTex", harvestTex);
             canopyMaterial.SetColor("_Color", HexColor(0xf3d492u));
-            canopyMaterial.SetFloat("_NearFade", 49f);
-            canopyMaterial.SetFloat("_FarFade", 82f);
+            canopyMaterial.SetFloat("_NearFade", 110f);
+            canopyMaterial.SetFloat("_FarFade", 285f);
             canopyMaterial.SetFloat("_FogStart", GaWorldBuilder.FogStart);
             canopyMaterial.SetFloat("_FogEnd", GaWorldBuilder.FogEnd);
             canopyMaterial.SetFloat("_FogDensity", 0.01f);
@@ -300,8 +310,8 @@ namespace OrchardShift
             var camDir = cam.transform.forward;
             bool fast = traveling;
 
-            float nearFade = fast ? 9f : 49f;
-            float farFade = fast ? 22f : 82f;
+            float nearFade = fast ? 50f : 110f;
+            float farFade = fast ? 170f : 285f;
             if (canopyMaterial != null)
             {
                 canopyMaterial.SetFloat("_NearFade", nearFade);
@@ -316,11 +326,14 @@ namespace OrchardShift
             {
                 revision++;
                 Plane[] planes = GeometryUtility.CalculateFrustumPlanes(cam);
+                float lod0Dist = fast ? FastLod0Dist : Lod0Dist;
+                float lod1Dist = fast ? FastLod1Dist : Lod1Dist;
+                float lod2Dist = fast ? FastLod2Dist : Lod2Dist;
                 int row = Mathf.FloorToInt((camPos.z - GaData.FieldBack) / GaData.ChunkSizeM);
                 int column = Mathf.FloorToInt((camPos.x - GaData.FieldLeft(camPos.z)) / GaData.ChunkSizeM);
-                int radius = Mathf.CeilToInt(FarDist / GaData.ChunkSizeM) + 2;
+                int radius = Mathf.CeilToInt(lod2Dist / GaData.ChunkSizeM) + 2;
                 visible.Clear();
-                if (camPos.y < FarDist + 5f)
+                if (camPos.y < lod2Dist + 5f)
                 {
                     int r0 = Math.Max(0, row - radius);
                     int r1 = Math.Min(GaData.ChunkColumns - 1, row + radius);
@@ -332,20 +345,22 @@ namespace OrchardShift
                         Vector2 center = GaData.FieldPoint(
                             (c + 0.5f) / GaData.ChunkColumns, (r + 0.5f) / GaData.ChunkColumns);
                         var center3 = new Vector3(center.x, 0.8f, center.y);
-                        float dist = Vector3.Distance(camPos, center3);
-                        if (dist > FarDist) continue;
-                        if (dist > 13f && !IntersectsSphere(planes, center3, 10f)) continue;
+                        float dx = center3.x - camPos.x;
+                        float dy = center3.y - camPos.y;
+                        float dz = center3.z - camPos.z;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
+                        if (dist > lod2Dist) continue;
+                        if (dist > 13f && !IntersectsSphere(planes, center3, 11f)) continue;
+                        int lod = dist < lod0Dist ? 0 : dist < lod1Dist ? 1 : 2;
                         visible.Add(new VisibleChunk
                         {
                             Id = r * GaData.ChunkColumns + c,
-                            Lod = (!fast && dist < NearDist) ? 0 : 1,
+                            Lod = lod,
                             Distance = dist
                         });
                     }
                 }
                 visible.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-                if (visible.Count > ChunkBudget)
-                    visible.RemoveRange(ChunkBudget, visible.Count - ChunkBudget);
                 lastCamera = camPos;
                 lastDirection = camDir;
                 lastTravel = fast;
@@ -358,11 +373,16 @@ namespace OrchardShift
                 slots[i].Visible = false;
                 slots[i].Renderer.enabled = false;
             }
-            int buildBudget = firstLoad ? 12 : 3;
+            int buildBudget = firstLoad ? 24 : 6;
             int created = 0;
+            int used0 = 0, used1 = 0, used2 = 0;
             for (int i = 0; i < visible.Count; i++)
             {
                 var cand = visible[i];
+                int cap = cand.Lod == 0 ? Lod0Budget : cand.Lod == 1 ? Lod1Budget : Lod2Budget;
+                int used = cand.Lod == 0 ? used0 : cand.Lod == 1 ? used1 : used2;
+                if (used >= cap) continue;
+                if (cand.Lod == 0) used0++; else if (cand.Lod == 1) used1++; else used2++;
                 ChunkSlot slot;
                 bool has = byChunk.TryGetValue(cand.Id, out slot);
                 if ((!has || slot.Lod != cand.Lod) && created < buildBudget)
@@ -430,7 +450,7 @@ namespace OrchardShift
             int chunkCol = chunkId % GaData.ChunkColumns;
             float z0 = GaData.FieldBack + chunkRow * GaData.ChunkSizeM;
             float x0 = GaData.FieldLeft(z0) + chunkCol * GaData.ChunkSizeM;
-            int stride = lod == 0 ? 1 : 2;
+            int stride = lod == 0 ? 1 : lod == 1 ? 2 : 4;
             int segs = lod == 0 ? 3 : 1;
             bool crossed = lod == 0;
 
@@ -451,15 +471,15 @@ namespace OrchardShift
                     (GaData.PlantNoise(index, 31) - 0.5f) * 0.28f * Mathf.Rad2Deg,
                     GaData.PlantNoise(index, 114) * Mathf.PI * 2f * Mathf.Rad2Deg,
                     (GaData.PlantNoise(index, 67) - 0.52f) * 0.33f * Mathf.Rad2Deg);
-                float sx = lod == 0 ? 0.85f + GaData.PlantNoise(index, 56) * 0.39f : 1.85f;
+                float sx = lod == 0 ? 0.85f + GaData.PlantNoise(index, 56) * 0.39f : lod == 1 ? 1.85f : 3.3f;
                 float sy = h * wave;
-                float sz = lod == 0 ? 1f : 1.85f;
+                float sz = lod == 0 ? 1f : lod == 1 ? 1.85f : 3.3f;
                 Color tint = HexColor(Palette[Mathf.Min(Palette.Length - 1,
                     Mathf.FloorToInt(GaData.PlantNoise(index, 101) * Palette.Length))]);
                 float shade = 0.87f + GaData.PlantNoise(index, 406) * 0.27f;
                 tint.r *= shade; tint.g *= shade; tint.b *= shade; tint.a = 1f;
                 var m = Matrix4x4.TRS(new Vector3(x, 0.013f, z), rot, new Vector3(sx, sy, sz));
-                EmitPlant(m, tint, sx, segs, crossed);
+                EmitPlant(m, tint, sx, segs, crossed, lod == 2 ? 1.7f : sx);
             }
 
             var mesh = slot.Filter.sharedMesh;
@@ -486,11 +506,38 @@ namespace OrchardShift
                 slot.FlexN = null;
                 slot.H01 = null;
             }
+            if (lod == 0) ApplyPartialStubble(slot, chunkId);
         }
 
-        /// <summary>Emits one crossed (LOD0) or single (LOD1) plant: planes
+        /// <summary>Collapses ears already pulled from partially stripped tiles
+        /// back to stubble in a freshly built LOD0 chunk.</summary>
+        private void ApplyPartialStubble(ChunkSlot slot, int chunkId)
+        {
+            if (slot.BasePositions == null || slot.CurrentPositions == null || partialPulls.Count == 0) return;
+            int chunkRow = chunkId / GaData.ChunkColumns;
+            int chunkCol = chunkId % GaData.ChunkColumns;
+            bool any = false;
+            for (int lr = 0; lr < PlantsPerChunkSide; lr++)
+            for (int lc = 0; lc < PlantsPerChunkSide; lc++)
+            {
+                int tileRow = chunkRow * TilesPerChunkSide + lr / GaData.PlantsPerTileSide;
+                int tileCol = chunkCol * TilesPerChunkSide + lc / GaData.PlantsPerTileSide;
+                int tile = tileRow * GaData.CropColumns + tileCol;
+                ulong bits;
+                if (!partialPulls.TryGetValue(tile, out bits)) continue;
+                int plantInTile = (lr % GaData.PlantsPerTileSide) * GaData.PlantsPerTileSide + (lc % GaData.PlantsPerTileSide);
+                if ((bits & (1UL << plantInTile)) == 0) continue;
+                int vs = (lr * PlantsPerChunkSide + lc) * 16;
+                for (int v = 0; v < 16; v++)
+                    slot.CurrentPositions[vs + v].y = slot.BasePositions[vs + v].y * 0.055f;
+                any = true;
+            }
+            if (any) slot.Filter.sharedMesh.SetVertices(slot.CurrentPositions);
+        }
+
+        /// <summary>Emits one crossed (LOD0) or single (LOD1/LOD2) plant: planes
         /// 0.34×1.36 m with the web's UV/flex layout.</summary>
-        private void EmitPlant(Matrix4x4 m, Color tint, float sx, int segs, bool crossed)
+        private void EmitPlant(Matrix4x4 m, Color tint, float sx, int segs, bool crossed, float flexMul)
         {
             int planes = crossed ? 2 : 1;
             for (int plane = 0; plane < planes; plane++)
@@ -499,7 +546,7 @@ namespace OrchardShift
                 for (int r = 0; r <= segs; r++)
                 {
                     float y = 1.36f * r / segs;
-                    float flex = Mathf.Pow(y, 1.65f) * sx;
+                    float flex = Mathf.Pow(y, 1.65f) * flexMul;
                     for (int c = 0; c <= 1; c++)
                     {
                         float lx = c == 0 ? -0.17f : 0.17f;
@@ -524,20 +571,34 @@ namespace OrchardShift
             }
         }
 
-        // ---------- harvesting: hand-pulled ears ----------
+        // ---------- harvesting: hand-pulled ears, one at a time ----------
 
         public bool IsTileFree(int tile) => tile >= 0 && tile < Tiles.Length && Tiles[tile] == 0;
 
+        private static int PopCount64(ulong v)
+        {
+            int n = 0;
+            while (v != 0) { v &= v - 1; n++; }
+            return n;
+        }
+
         /// <summary>Harvests a whole tile instantly (combine header). Fires the
-        /// same OnTileComplete callback as a hand pull.</summary>
+        /// same per-ear and OnTileComplete callbacks as a hand pull.</summary>
         public bool HarvestTileInstant(int tile)
         {
             if (!IsTileFree(tile)) return false;
-            if (currentTile == tile) CancelPulls();
+            if (activePull != null && activePull.Tile == tile) CancelPulls();
+            ulong bits;
+            partialPulls.TryGetValue(tile, out bits);
+            int remaining = GaData.StalksPerTile - PopCount64(bits);
+            partialPulls.Remove(tile);
             Tiles[tile] = 255;
             HarvestedTiles++;
-            HarvestedEars += GaData.StalksPerTile;
+            HarvestedEars += remaining;
             RefreshHarvestTexture();
+            Vector2 center = GaData.CropCenter(tile);
+            var center3 = new Vector3(center.x, 0.9f, center.y);
+            for (int i = 0; i < remaining; i++) OnEarPulled?.Invoke(center3);
             OnTileComplete?.Invoke(tile);
             return true;
         }
@@ -589,8 +650,9 @@ namespace OrchardShift
             return tile >= 0;
         }
 
-        /// <summary>Starts pulling the tile's 64 ears out by hand, nearest ear
-        /// first with a short stagger. Returns false if busy or already cut.</summary>
+        /// <summary>Starts grabbing the nearest ripe ear of the tile: the hand
+        /// reaches in, closes around that single ear and pulls it out.
+        /// Returns false if busy or already cut.</summary>
         public bool TryStartPull(int tile, Vector3 handPos)
         {
             if (IsPulling || !IsTileFree(tile)) return false;
@@ -619,181 +681,184 @@ namespace OrchardShift
             }
             if (slot.BasePositions == null) return false;
 
-            const int vertsPerPlant = 16; // LOD0: 2 planes × 4 rows × 2 verts
-            var pending = new List<EarPull>(GaData.StalksPerTile);
+            ulong bits;
+            partialPulls.TryGetValue(tile, out bits);
+            const int vertsPerPlant = 16;
+            int bestPlant = -1;
+            float bestDist = float.MaxValue;
+            Vector3 bestHead = Vector3.zero;
             for (int r = 0; r < GaData.PlantsPerTileSide; r++)
             for (int c = 0; c < GaData.PlantsPerTileSide; c++)
             {
+                int plantInTile = r * GaData.PlantsPerTileSide + c;
+                if ((bits & (1UL << plantInTile)) != 0) continue;
                 int plantCol = tileCol * GaData.PlantsPerTileSide + c;
                 int plantRow = tileRow * GaData.PlantsPerTileSide + r;
-                int localCol = plantCol - chunkCol * PlantsPerChunkSide;
-                int localRow = plantRow - chunkRow * PlantsPerChunkSide;
-                int plantSlot = localRow * PlantsPerChunkSide + localCol;
                 Vector2 xz = GaData.PlantPosition(plantCol, plantRow);
                 int index = plantRow * GaData.PlantColumns + plantCol;
                 float h = 0.61f + GaData.PlantNoise(index, 13) * 0.54f;
                 float wave = 0.96f + Mathf.Sin(xz.x * 0.53f + xz.y * 0.4f) * 0.10f;
-                var toHand = new Vector2(handPos.x - xz.x, handPos.z - xz.y);
-                if (toHand.sqrMagnitude < 1e-6f) toHand = new Vector2(0f, 1f);
-                toHand.Normalize();
-                pending.Add(new EarPull
+                var head = new Vector3(xz.x, 0.013f + 1.36f * h * wave * 0.82f, xz.y);
+                float d = (head - handPos).sqrMagnitude;
+                if (d < bestDist)
                 {
-                    Slot = slot,
-                    VertexStart = plantSlot * vertsPerPlant,
-                    VertexCount = vertsPerPlant,
-                    Dir = toHand,
-                    HeadPoint = new Vector3(xz.x, 0.013f + 1.36f * h * wave * 0.82f, xz.y)
-                });
+                    bestDist = d;
+                    bestPlant = plantInTile;
+                    bestHead = head;
+                }
             }
-            pending.Sort((a, b) =>
-            {
-                float da = (a.HeadPoint - handPos).sqrMagnitude;
-                float db = (b.HeadPoint - handPos).sqrMagnitude;
-                return da.CompareTo(db);
-            });
-            for (int i = 0; i < pending.Count; i++) pending[i].Delay = i * PullStaggerSeconds;
+            if (bestPlant < 0) return false;
 
-            pulls.AddRange(pending);
+            int localCol = tileCol % TilesPerChunkSide * GaData.PlantsPerTileSide + bestPlant % GaData.PlantsPerTileSide;
+            int localRow = tileRow % TilesPerChunkSide * GaData.PlantsPerTileSide + bestPlant / GaData.PlantsPerTileSide;
+
+            var pullVec = handPos - bestHead;
+            pullVec.y = 0f;
+            if (pullVec.sqrMagnitude < 0.01f) pullVec = new Vector3(0f, 0f, 1f);
+            pullVec.Normalize();
+            var gripEnd = bestHead + pullVec * 0.55f + Vector3.up * 0.34f;
+
+            activePull = new EarPull
+            {
+                Slot = slot,
+                VertexStart = (localRow * PlantsPerChunkSide + localCol) * vertsPerPlant,
+                VertexCount = vertsPerPlant,
+                Tile = tile,
+                PlantInTile = bestPlant,
+                HeadPoint = bestHead,
+                GripStart = handPos,
+                GripEnd = gripEnd,
+                Age = 0f
+            };
             slot.PullRefs++;
             currentTile = tile;
-            earsRemaining = pending.Count;
-            PullPoint = pending[0].HeadPoint;
+            PullPoint = bestHead;
+            PullGripPoint = handPos;
+            PullGrab01 = 0f;
+            PullProgress01 = 0f;
+            OnEarStart?.Invoke(bestHead);
             return true;
         }
 
         private void UpdatePulls(float dt)
         {
-            dirtySlots.Clear();
-            if (pulls.Count == 0)
+            if (activePull == null)
             {
                 PullProgress01 = 0f;
+                PullGrab01 = 0f;
                 return;
             }
-            for (int i = pulls.Count - 1; i >= 0; i--)
+            var pull = activePull;
+            pull.Age += dt;
+            float pr = Mathf.Clamp01(pull.Age / Mathf.Max(0.05f, PullDurationSeconds));
+            float reach = Smooth01(pr / 0.32f);
+            float grab = Smooth01((pr - 0.30f) / 0.14f);
+            float pullK = Smooth01((pr - 0.44f) / 0.38f);
+            float release = Smooth01((pr - 0.82f) / 0.18f);
+            float influence = Mathf.Clamp01(grab + reach * 0.25f);
+
+            Vector3 grip;
+            if (pr < 0.44f)
+                grip = Vector3.Lerp(pull.GripStart, pull.HeadPoint, reach);
+            else
+                grip = Vector3.Lerp(pull.HeadPoint, pull.GripEnd, pullK);
+            PullGripPoint = grip;
+            PullGrab01 = grab * (1f - release * 0.9f);
+            PullProgress01 = pr;
+
+            var slot = pull.Slot;
+            if (slot.BasePositions != null && slot.CurrentPositions != null)
             {
-                var pull = pulls[i];
-                pull.Age += dt;
-                float t = (pull.Age - pull.Delay) / PullDurationSeconds;
-                if (t < 0f) continue;
-                if (!pull.Started)
-                {
-                    pull.Started = true;
-                    PullPoint = pull.HeadPoint;
-                    OnEarStart?.Invoke(pull.HeadPoint);
-                }
-                float pr = Mathf.Clamp01(t);
-                float reach = Smooth01(pr / 0.45f);
-                float liftPhase = Smooth01((pr - 0.45f) / 0.35f);
-                float shrink = Smooth01((pr - 0.72f) / 0.28f);
-                float bend = reach * 0.55f;
-                float slide = liftPhase * 0.12f;
-                float lift = liftPhase * 0.06f * (1f - shrink);
-                var slot = pull.Slot;
+                Vector3 gripOffset = grip - pull.HeadPoint;
                 int vs = pull.VertexStart;
                 for (int v = 0; v < pull.VertexCount; v++)
                 {
                     Vector3 b = slot.BasePositions[vs + v];
                     float flex = slot.FlexN[vs + v];
-                    float h01 = slot.H01[vs + v];
-                    float tremble = Mathf.Sin(pr * 38f + v * 1.7f) * 0.008f * reach * (1f - reach);
-                    float lateral = bend * flex + slide * (1f - flex * 0.5f);
+                    float follow = Mathf.Pow(flex, 0.8f) * influence;
+                    float tremble = Mathf.Sin(pr * 40f + v * 1.7f) * 0.008f * grab * (1f - pullK);
+                    float vertical = pullK * 0.18f * (1f - flex * 0.5f) * (1f - release);
                     var pos = b;
-                    pos.x += pull.Dir.x * lateral + tremble;
-                    pos.z += pull.Dir.y * lateral;
-                    pos.y = b.y * (1f - 0.945f * shrink) + lift * h01;
+                    pos.x += gripOffset.x * follow * (1f - release) + tremble;
+                    pos.z += gripOffset.z * follow * (1f - release);
+                    pos.y += gripOffset.y * follow * (1f - release) + vertical;
+                    if (release > 0f)
+                        pos.y = Mathf.Lerp(pos.y, b.y * 0.055f, release);
                     slot.CurrentPositions[vs + v] = pos;
                 }
-                if (!dirtySlots.Contains(slot)) dirtySlots.Add(slot);
+                slot.Filter.sharedMesh.SetVertices(slot.CurrentPositions);
+            }
 
-                if (pr >= 1f && !pull.Done)
-                {
-                    pull.Done = true;
-                    HarvestedEars++;
-                    OnEarPulled?.Invoke(pull.HeadPoint);
-                    pulls.RemoveAt(i);
-                    earsRemaining--;
-                    if (earsRemaining <= 0) CompleteTile();
-                }
-            }
-            for (int i = 0; i < dirtySlots.Count; i++)
+            if (pr >= 1f && !pull.Done)
             {
-                var slot = dirtySlots[i];
-                if (slot.CurrentPositions != null)
-                    slot.Filter.sharedMesh.SetVertices(slot.CurrentPositions);
+                pull.Done = true;
+                FinishEar(pull);
             }
-            PullProgress01 = pulls.Count > 0
-                ? Mathf.Clamp01((pulls[0].Age - pulls[0].Delay) / PullDurationSeconds)
-                : 0f;
         }
 
-        private void CompleteTile()
+        private void FinishEar(EarPull pull)
         {
-            int tile = currentTile;
+            int tile = pull.Tile;
+            ulong bits;
+            partialPulls.TryGetValue(tile, out bits);
+            bits |= 1UL << pull.PlantInTile;
+            partialPulls[tile] = bits;
+            HarvestedEars++;
+            if (pull.Slot != null && pull.Slot.PullRefs > 0) pull.Slot.PullRefs--;
+            activePull = null;
             currentTile = -1;
-            pulls.Clear();
             PullProgress01 = 0f;
-            if (tile < 0) return;
-            // Release slot pull reference.
-            for (int i = 0; i < slots.Count; i++)
-                if (slots[i].PullRefs > 0) slots[i].PullRefs--;
-            if (IsTileFree(tile))
+            PullGrab01 = 0f;
+            OnEarPulled?.Invoke(pull.HeadPoint);
+            if (bits == ulong.MaxValue)
             {
-                Tiles[tile] = 255;
-                HarvestedTiles++;
-                RefreshHarvestTexture();
-                OnTileComplete?.Invoke(tile);
+                partialPulls.Remove(tile);
+                if (IsTileFree(tile))
+                {
+                    Tiles[tile] = 255;
+                    HarvestedTiles++;
+                    RefreshHarvestTexture();
+                    OnTileComplete?.Invoke(tile);
+                }
             }
         }
 
         private void CancelPullsForSlot(ChunkSlot slot)
         {
-            for (int i = pulls.Count - 1; i >= 0; i--)
+            if (activePull != null && activePull.Slot == slot)
             {
-                if (pulls[i].Slot == slot)
-                {
-                    pulls[i].Done = true;
-                    pulls.RemoveAt(i);
-                }
+                activePull = null;
+                currentTile = -1;
+                PullProgress01 = 0f;
+                PullGrab01 = 0f;
             }
             slot.PullRefs = 0;
-            if (currentTile >= 0 && pulls.Count == 0)
-            {
-                currentTile = -1;
-                earsRemaining = 0;
-                PullProgress01 = 0f;
-                HarvestedEars = HarvestedTiles * GaData.StalksPerTile;
-            }
         }
 
-        /// <summary>Aborts the active pull (e.g. on teleport): plants stand back up.</summary>
+        /// <summary>Aborts the active pull (e.g. on teleport): the ear stands back up.</summary>
         public void CancelPulls()
         {
-            if (pulls.Count > 0)
+            if (activePull != null)
             {
-                var affected = new List<ChunkSlot>();
-                for (int i = 0; i < pulls.Count; i++)
-                    if (!affected.Contains(pulls[i].Slot)) affected.Add(pulls[i].Slot);
-                pulls.Clear();
-                for (int i = 0; i < affected.Count; i++) affected[i].PullRefs = 0;
-                for (int i = 0; i < affected.Count; i++)
+                var slot = activePull.Slot;
+                if (slot != null && slot.BasePositions != null && slot.CurrentPositions != null)
                 {
-                    var slot = affected[i];
-                    if (slot.BasePositions != null && slot.CurrentPositions != null)
-                    {
-                        Array.Copy(slot.BasePositions, slot.CurrentPositions, slot.BasePositions.Length);
-                        slot.Filter.sharedMesh.SetVertices(slot.CurrentPositions);
-                    }
+                    Array.Copy(slot.BasePositions, activePull.VertexStart,
+                        slot.CurrentPositions, activePull.VertexStart, activePull.VertexCount);
+                    slot.Filter.sharedMesh.SetVertices(slot.CurrentPositions);
                 }
+                if (slot != null && slot.PullRefs > 0) slot.PullRefs--;
+                activePull = null;
             }
             currentTile = -1;
-            earsRemaining = 0;
             PullProgress01 = 0f;
-            HarvestedEars = HarvestedTiles * GaData.StalksPerTile;
+            PullGrab01 = 0f;
         }
 
-        public void Reseed()
+                public void Reseed()
         {
             CancelPulls();
+            partialPulls.Clear();
             Array.Clear(Tiles, 0, Tiles.Length);
             HarvestedTiles = 0;
             HarvestedEars = 0;
