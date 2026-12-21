@@ -265,13 +265,6 @@ namespace OrchardShift
             var siloInfo = GaData.Info(GaLandmark.Silo);
             var windInfo = GaData.Info(GaLandmark.Windmill);
             var shedInfo = GaData.Info(GaLandmark.Shed);
-            gazePoints.Add(new GazePoint
-            {
-                Id = GaLandmark.Combine,
-                Point = () => combine.Root.transform.position + Vector3.up * 1.8f,
-                Range = 12f,
-                CosLimit = cos20,
-            });
             var hayInfo = GaData.Info(GaLandmark.Hay);
             var tractorInfo = GaData.Info(GaLandmark.Tractor);
             var combineInfo = GaData.Info(GaLandmark.Combine);
@@ -522,6 +515,13 @@ namespace OrchardShift
                 Id = GaLandmark.Tractor,
                 Point = () => tractor.Root.transform.position + Vector3.up * 1.2f,
                 Range = 9f,
+                CosLimit = cos20,
+            });
+            gazePoints.Add(new GazePoint
+            {
+                Id = GaLandmark.Combine,
+                Point = () => combine.Root.transform.position + Vector3.up * 1.8f,
+                Range = 12f,
                 CosLimit = cos20,
             });
             var hayInfo = GaData.Info(GaLandmark.Hay);
