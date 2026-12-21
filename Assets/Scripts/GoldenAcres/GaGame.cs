@@ -14,6 +14,7 @@ namespace OrchardShift
     /// player (pointer-lock look, WASD walk, proximity + crosshair gaze
     /// interactions standing in for the prototype's orbit click-volumes).
     /// </summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public sealed class GaGame : MonoBehaviour
     {
         private sealed class Particle
@@ -628,10 +629,113 @@ namespace OrchardShift
             rt.Release();
             Destroy(rt);
             string path = Path.Combine(Application.persistentDataPath, "golden-acres.png");
-            File.WriteAllBytes(path, ImageConversion.EncodeToPNG(tex));
+            File.WriteAllBytes(path, EncodePng(tex));
             Destroy(tex);
             SetPhoto(false);
             Notify("Photo saved", "", false);
+        }
+
+        // ---------- PNG writer (this Unity build has no ImageConversion) ----------
+
+        /// <summary>Encodes a texture as PNG using stored (uncompressed) zlib
+        /// blocks — dependency-free fallback for the missing EncodeToPNG.</summary>
+        private static byte[] EncodePng(Texture2D tex)
+        {
+            int w = tex.width, h = tex.height;
+            var pixels = tex.GetPixels32(); // rows are bottom-up
+            var raw = new byte[h * (1 + w * 4)];
+            int rp = 0;
+            for (int y = 0; y < h; y++)
+            {
+                int srcY = h - 1 - y;
+                raw[rp++] = 0; // filter: none
+                for (int x = 0; x < w; x++)
+                {
+                    var c = pixels[srcY * w + x];
+                    raw[rp++] = c.r;
+                    raw[rp++] = c.g;
+                    raw[rp++] = c.b;
+                    raw[rp++] = c.a;
+                }
+            }
+            using (var ms = new MemoryStream())
+            {
+                ms.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
+                var ihdr = new byte[13];
+                ihdr[0] = (byte)(w >> 24); ihdr[1] = (byte)(w >> 16); ihdr[2] = (byte)(w >> 8); ihdr[3] = (byte)w;
+                ihdr[4] = (byte)(h >> 24); ihdr[5] = (byte)(h >> 16); ihdr[6] = (byte)(h >> 8); ihdr[7] = (byte)h;
+                ihdr[8] = 8;  // bit depth
+                ihdr[9] = 6;  // color type RGBA
+                WritePngChunk(ms, "IHDR", ihdr);
+                WritePngChunk(ms, "IDAT", ZlibStored(raw));
+                WritePngChunk(ms, "IEND", new byte[0]);
+                return ms.ToArray();
+            }
+        }
+
+        private static void WritePngChunk(Stream stream, string type, byte[] data)
+        {
+            var len = new byte[4];
+            len[0] = (byte)(data.Length >> 24); len[1] = (byte)(data.Length >> 16);
+            len[2] = (byte)(data.Length >> 8); len[3] = (byte)data.Length;
+            stream.Write(len, 0, 4);
+            uint crc = 0xFFFFFFFFu;
+            for (int i = 0; i < 4; i++)
+            {
+                byte b = (byte)type[i];
+                stream.WriteByte(b);
+                crc = Crc32Update(crc, b);
+            }
+            stream.Write(data, 0, data.Length);
+            for (int i = 0; i < data.Length; i++) crc = Crc32Update(crc, data[i]);
+            crc ^= 0xFFFFFFFFu;
+            var crcBytes = new byte[4];
+            crcBytes[0] = (byte)(crc >> 24); crcBytes[1] = (byte)(crc >> 16);
+            crcBytes[2] = (byte)(crc >> 8); crcBytes[3] = (byte)crc;
+            stream.Write(crcBytes, 0, 4);
+        }
+
+        private static uint Crc32Update(uint crc, byte b)
+        {
+            crc ^= b;
+            for (int i = 0; i < 8; i++)
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            return crc;
+        }
+
+        private static byte[] ZlibStored(byte[] data)
+        {
+            using (var ms = new MemoryStream())
+            {
+                ms.WriteByte(0x78); // zlib header: deflate, no compression window
+                ms.WriteByte(0x01);
+                int offset = 0;
+                do
+                {
+                    int blockLen = Math.Min(65535, data.Length - offset);
+                    bool final = offset + blockLen >= data.Length;
+                    ms.WriteByte((byte)(final ? 1 : 0));
+                    ms.WriteByte((byte)blockLen);
+                    ms.WriteByte((byte)(blockLen >> 8));
+                    int nlen = ~blockLen & 0xFFFF;
+                    ms.WriteByte((byte)nlen);
+                    ms.WriteByte((byte)(nlen >> 8));
+                    ms.Write(data, offset, blockLen);
+                    offset += blockLen;
+                } while (offset < data.Length);
+                uint a = 1, b = 0;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    a = (a + data[i]) % 65521;
+                    b = (b + a) % 65521;
+                }
+                uint adler = (b << 16) | a;
+                ms.WriteByte((byte)(adler >> 24));
+                ms.WriteByte((byte)(adler >> 16));
+                ms.WriteByte((byte)(adler >> 8));
+                ms.WriteByte((byte)adler);
+                return ms.ToArray();
+            }
         }
 
         // ---------- Landmark actions (port of App.tsx act/inspect/visit) ----------

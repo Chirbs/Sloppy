@@ -23,7 +23,7 @@ namespace OrchardShift
             };
             if (art.Valley != null)
             {
-                art.Valley.wrapMode = TextureWrapMode.MirroredRepeat;
+                art.Valley.wrapMode = TextureWrapMode.Mirror;
             }
             return art;
         }

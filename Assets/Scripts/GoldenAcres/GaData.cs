@@ -53,6 +53,7 @@ namespace OrchardShift
     }
 
     /// <summary>World layout ported one-to-one from farm_html/src/farm/data.ts.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class GaData
     {
         // The 512 m × 512 m wheat field: 256×256 tiles of 2×2 m, 64 ears each —
