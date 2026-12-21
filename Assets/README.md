@@ -46,3 +46,33 @@ This is a material pass, not a replacement for the procedural barn, trees, wheat
 Two additional CC0 Poly Haven props are placed in the yard: [Tool Cart](https://polyhaven.com/a/tool_cart) by Savva Zakharov (29,394 triangles) and [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) by Rob Tuytel (41,046 triangles per instance). The 1K glTF geometry was converted to OBJ, and diffuse/normal maps are used. Its ARM map is repacked to a linear URP mask: metallic in R, occlusion in G, inverse roughness in A. Tree stump metallic is zero per its glTF material. The barn door now uses textured wood rather than a flat color.
 
 These models are static, decorative and have no collision or LODs; their import, UVs, shading, shader variants, lighting, performance, placement and gameplay have not been verified in the Unity Editor or a built player. They do not replace the barn, vehicles, wheat or tree placeholders, and do not establish GTA V-level graphics or release readiness.
+
+## Tree model work in progress
+
+Up to twelve trees near the yard use two variants from Shapespark's [low-poly exterior plants kit](https://github.com/shapespark/shapespark-assets) (CC0) through [mikemahoney218's Unity conversion](https://github.com/mikemahoney218/tree_models). FBX and prefab references were remapped to new GUIDs, and leaf alpha textures are assigned to double-sided URP cutout materials at runtime. Remaining distant trees and any failed imports use the original procedural fallback. This is an incremental change, not a photoreal or final forest; the tree has no wind animation, authored LOD, or gameplay collision.
+
+Unity 6 import, orientation, placement, leaf transparency, build shader variants, shadows and frame rate have not been tested for this revision. The repository validators check static files and C# syntax only. The barn, crop and vehicle geometry still need substantial work; no release or GTA V-quality visual claim is made.
+
+## Wheat head work in progress
+
+The wheat heads use three intersecting alpha-cutout cards with an original AI-generated wheat-ear image; the retained five-quad vertex layout preserves the existing per-stalk harvest state, with two degenerate quads per head. If the texture is unavailable, the previous geometric heads are used. The original generated image is in `Tools/SourceArt/wheat_head_source.png`, and `python3 Tools/generate_wheat_head.py` regenerates the cutout (Pillow required). It is AI-generated art, not a botanical photograph or a scanned 3D asset.
+
+`python3 Tools/test_wheat_head.py` checks reproducibility, image alpha and static layout assumptions; it does not execute the game. This revision still requires Unity compilation, Play Mode tests of harvesting/sowing and visuals, plus player-build shader variant and performance checks. It is an incremental prototype, not verified photorealism or release quality.
+
+## Grain cart and farm setting (work in progress)
+
+The four prototype processing boxes and primitive silos have been replaced with one parked tractor and grain cart. Aim at the cart service point and press **E**: first deposit carried wheat; subsequent presses sell ready grain or speed the processing stages. Existing automatic processing and saves remain in place. The combine unload trigger is at the cart. The continuous surrounding ground now uses the existing CC0 leafy-grass material rather than bare soil; fields, yard and access road retain their own surfaces.
+
+The parked model is Kayque Rotondo's CC0 **Tractor with grain cart**, a low-poly asset, not a photoreal scan or a drivable transport vehicle. Its glTF vertex colours and small source textures are baked approximately to an OBJ texture atlas by `Tools/convert_grain_cart.py`; requirements are in `Tools/requirements-models.txt`. `python3 Tools/test_grain_cart.py` checks the conversion and a few structural assumptions offline. The asset, material, interaction zones, save compatibility, game balance and scene appearance have not been verified in Unity or a player build; the wider environment and release-quality visuals remain unfinished.
+
+## Farm reference pass (in progress)
+
+The reference-inspired exterior now has a red weathered siding material on the procedural barn, framed doors and windows, roof fascia, an exterior collision hull and corrected gable winding. The barn is positioned beside the field and faces the starting approach. A decorative corrugated grain bin with a conical roof and ladder stands by the barn; it does not act as a factory. Two primitive barrels were replaced with Poly Haven's CC0 `barrel_03` mesh and PBR maps. The first six wheat strips each contain 4,500 individually represented stalks instead of 1,500; the remaining strips stay at 1,500, preserving each strip's existing harvest and regrowth layout. Grass tufts are more numerous.
+
+`python3 Tools/test_farm_layout.py` checks source assets, static counts and planned footprint clearances, not the running scene. These are unverified scene changes, not a match to the reference or a completed photoreal game. They need Unity import, material/normal-map and shader checks, camera and collision inspection, harvesting/regrowth tests, and performance profiling (particularly dense wheat and extra scenery). The held implement, transport vehicle, barn, field and wider landscape still require substantial visual work.
+
+## Farm layout
+
+The field begins at z=4 and expands north; its south end is left open for machinery. The farmyard sits immediately south, with the parked combine on the east side facing the field and the grain-cart unloading point on the west/centre side. A north–south access lane follows the east field boundary through the maximum expansion length. The barn faces the yard on the west; a dirt track branches from the yard to its doors, continues round its west side and reaches the grain bin behind it. Hay and tools are grouped near the barn, and the pond remains outside the east lane. Vegetation placement avoids the yard, tracks and buildings.
+
+The cart is still static and the grain bin is decorative; this is not a complete simulation of a working farm. `python3 Tools/test_farm_layout.py` checks the planned footprints and connections only. Unity Play Mode must still verify spawn, the combine's clearance and unloading trigger, interaction and camera sightlines, road/terrain appearance, imported asset scales, and performance.

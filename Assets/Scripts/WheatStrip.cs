@@ -38,7 +38,9 @@ namespace OrchardShift
             bedRenderer = bed;
             stalkVertices = stalks != null && stalks.sharedMesh != null ? stalks.sharedMesh.vertices : null;
             headVertices = heads != null && heads.sharedMesh != null ? heads.sharedMesh.vertices : null;
-            built = stalkVertices != null && headVertices != null;
+            built = stalkVertices != null && headVertices != null &&
+                stalkVertices.Length == stalkCount * StalkVerts && headVertices.Length == stalkCount * HeadVerts;
+            if (!built) Debug.LogError("Wheat strip vertex layout does not match its harvest state.");
             hidden = 0;
         }
 

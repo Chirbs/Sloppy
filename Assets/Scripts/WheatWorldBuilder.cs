@@ -12,6 +12,8 @@ namespace OrchardShift
         private const int BandsPerLevel = 20;
         private const int MaxBands = 80;
         private const int StalksPerBand = 1500;
+        private const int NearStalksPerBand = 4500;
+        private const int DenseBands = 6;
 
         private readonly FarmGame game;
         private int expansion;
@@ -58,6 +60,7 @@ namespace OrchardShift
             CreateProcessingYard();
             CreateCombineHarvester();
             CreateBarn();
+            CreateFarmSilo();
             CreateScannedRocks();
             CreateScannedFarmProps();
             CreateTrees();
@@ -89,7 +92,7 @@ namespace OrchardShift
             wheatAlbedo = Resources.Load<Texture2D>("Textures/wheat_albedo");
             soilMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(140f, 140f));
             roadMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(2f, 100f));
-            barnSidingMaterial = Textured("Textures/wooden_rough_planks_albedo", Color.white, .16f, new Vector2(3f, 2f));
+            barnSidingMaterial = Textured("Textures/barn_red_siding_albedo", Color.white, .16f, new Vector2(2f, 2f));
             concreteMaterial = Textured("Textures/barn_concrete_albedo", Color.white, .15f, new Vector2(8f, 5f));
             woodMaterial = Textured("Textures/weathered_wood_albedo", Color.white, .22f, Vector2.one);
             steelMaterial = Textured("Textures/galvanized_steel_albedo", Color.white, .45f, new Vector2(2f, 2f));
@@ -121,6 +124,19 @@ namespace OrchardShift
             };
             SetSmoothness(wheatStalkMaterial, .25f);
             SetSmoothness(wheatHeadMaterial, .3f);
+            var wheatHeadTexture = Resources.Load<Texture2D>("Textures/wheat_head_albedo");
+            if (wheatHeadTexture != null)
+            {
+                wheatHeadMaterial.mainTexture = wheatHeadTexture;
+                wheatHeadMaterial.color = Color.white;
+                wheatHeadMaterial.SetFloat("_AlphaClip", 1f);
+                wheatHeadMaterial.SetFloat("_Cutoff", .3f);
+                wheatHeadMaterial.SetFloat("_Cull", (float)CullMode.Off);
+                wheatHeadMaterial.EnableKeyword("_ALPHATEST_ON");
+                wheatHeadMaterial.SetOverrideTag("RenderType", "TransparentCutout");
+                wheatHeadMaterial.renderQueue = (int)RenderQueue.AlphaTest;
+            }
+            else Debug.LogWarning("Missing wheat head texture; using geometric fallback.");
 
             canopyA = PlainWind(new Color(.24f, .42f, .16f), .18f, .5f);
             canopyB = PlainWind(new Color(.31f, .50f, .19f), .18f, .5f);
@@ -251,15 +267,26 @@ namespace OrchardShift
         private void CreateGroundAndAccessRoad()
         {
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Cultivated earth — continuous ground";
+            ground.name = "Meadow — continuous ground";
             ground.transform.SetParent(worldRoot, false);
             ground.transform.position = new Vector3(0f, -.04f, 80f);
             ground.transform.localScale = new Vector3(60f, 1f, 60f);
-            ground.GetComponent<Renderer>().sharedMaterial = soilMaterial;
-            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 110f), new Vector3(5f, .08f, 340f), roadMaterial, false);
+            ground.GetComponent<Renderer>().sharedMaterial = Textured("Textures/leafy_grass_albedo", Color.white, .05f, new Vector2(140f, 140f));
+            // The east lane runs alongside even the fully expanded field, connecting
+            // to a yard south of its open end. Keep all surfaces out of the crop bed.
+            var road = CreateBox("Farm access road", new Vector3(27f, .01f, 150f), new Vector3(5f, .08f, 430f), roadMaterial, false);
             road.transform.SetParent(worldRoot, true);
-            var apron = CreateBox("Concrete work yard", new Vector3(0f, -.08f, -5f), new Vector3(40f, .16f, 24f), concreteMaterial, false);
+            var apron = CreateBox("Farm work yard", new Vector3(0f, -.08f, -11f), new Vector3(50f, .16f, 22f), concreteMaterial, false);
             apron.transform.SetParent(worldRoot, true);
+            var barnTrackMaterial = Textured("Textures/field_soil_albedo", Color.white, .08f, new Vector2(6f, 3f));
+            var barnTrack = CreateBox("Barn access track", new Vector3(-35f, -.015f, 2.5f), new Vector3(20.2f, .07f, 11f), barnTrackMaterial, false);
+            barnTrack.transform.SetParent(worldRoot, true);
+            // A service lane wraps the barn to reach the grain bin without driving
+            // through the building, field or harvest-unloading area.
+            var serviceLane = CreateBox("Barn rear service lane", new Vector3(-47f, -.015f, 15f), new Vector3(6f, .07f, 26f), barnTrackMaterial, false);
+            serviceLane.transform.SetParent(worldRoot, true);
+            var binApproach = CreateBox("Grain bin approach", new Vector3(-42f, -.014f, 24f), new Vector3(10f, .07f, 5f), barnTrackMaterial, false);
+            binApproach.transform.SetParent(worldRoot, true);
         }
 
         // ------------------------------------------------------------------ field
@@ -277,6 +304,9 @@ namespace OrchardShift
             var strips = new WheatStrip[bandsCount];
             for (int bandIndex = 0; bandIndex < bandsCount; bandIndex++)
             {
+                // Fixed near-field density: more individual plants where the player
+                // starts, bounded independently of the number of field expansions.
+                int stalkCount = bandIndex < DenseBands ? NearStalksPerBand : StalksPerBand;
                 var band = new GameObject($"Harvest strip {bandIndex + 1:00}");
                 band.transform.SetParent(plotRoot.transform, false);
                 band.transform.localPosition = new Vector3(0f, 0f, bandIndex * BandDepth);
@@ -312,11 +342,11 @@ namespace OrchardShift
                 standing.transform.SetParent(band.transform, false);
                 var stalkObject = new GameObject("Wheat stems");
                 stalkObject.transform.SetParent(standing.transform, false);
-                stalkObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(false, bandIndex, StalksPerBand, FieldWidth, BandDepth);
+                stalkObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(false, bandIndex, stalkCount, FieldWidth, BandDepth);
                 stalkObject.AddComponent<MeshRenderer>().sharedMaterial = wheatStalkMaterial;
                 var headsObject = new GameObject("Wheat heads");
                 headsObject.transform.SetParent(standing.transform, false);
-                headsObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(true, bandIndex, StalksPerBand, FieldWidth, BandDepth);
+                headsObject.AddComponent<MeshFilter>().sharedMesh = BuildWheatMesh(true, bandIndex, stalkCount, FieldWidth, BandDepth);
                 headsObject.AddComponent<MeshRenderer>().sharedMaterial = wheatHeadMaterial;
                 standingRoots[bandIndex] = standing;
 
@@ -329,7 +359,7 @@ namespace OrchardShift
 
                 var strip = band.AddComponent<WheatStrip>();
                 strip.Initialize(
-                    bandIndex, FieldWidth, BandDepth, StalksPerBand,
+                    bandIndex, FieldWidth, BandDepth, stalkCount,
                     stalkObject.GetComponent<MeshFilter>(),
                     headsObject.GetComponent<MeshFilter>(),
                     bed != null ? bed.GetComponent<Renderer>() : null);
@@ -419,6 +449,8 @@ namespace OrchardShift
         {
             var vertices = new List<Vector3>(heads ? count * 20 : count * 8);
             var triangles = new List<int>(heads ? count * 30 : count * 12);
+            bool texturedHeads = heads && Resources.Load<Texture2D>("Textures/wheat_head_albedo") != null;
+            var uvs = texturedHeads ? new List<Vector2>(count * 20) : null;
             var random = new System.Random(84019 + band);
             for (int i = 0; i < count; i++)
             {
@@ -429,7 +461,25 @@ namespace OrchardShift
                 float yaw = (float)random.NextDouble() * 2f * Mathf.PI;
                 float ca = Mathf.Cos(yaw);
                 float sa = Mathf.Sin(yaw);
-                if (heads)
+                if (texturedHeads)
+                {
+                    // Three intersecting two-sided cards. Two zero-area quads keep
+                    // WheatStrip's fixed twenty-vertices-per-stalk harvest contract.
+                    for (int card = 0; card < 5; card++)
+                    {
+                        float angle = yaw + card * Mathf.PI / 3f;
+                        float cos = Mathf.Cos(angle), sin = Mathf.Sin(angle);
+                        float halfWidth = card < 3 ? .105f : 0f;
+                        float bottom = height - .28f;
+                        float top = card < 3 ? height + .06f : bottom;
+                        AddTexturedQuad(vertices, triangles, uvs,
+                            SpinY(new Vector3(x + lean * .6f - halfWidth, bottom, z), x, z, cos, sin),
+                            SpinY(new Vector3(x + lean * .6f + halfWidth, bottom, z), x, z, cos, sin),
+                            SpinY(new Vector3(x + lean + halfWidth, top, z), x, z, cos, sin),
+                            SpinY(new Vector3(x + lean - halfWidth, top, z), x, z, cos, sin));
+                    }
+                }
+                else if (heads)
                 {
                     for (int grain = 0; grain < 5; grain++)
                     {
@@ -460,6 +510,7 @@ namespace OrchardShift
             var mesh = new Mesh { indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
+            if (texturedHeads) mesh.SetUVs(0, uvs);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
@@ -482,60 +533,38 @@ namespace OrchardShift
 
         // ------------------------------------------------------------------ yard & machines
 
+        // One parked grain cart replaces the four prototype processing boxes.
+        // Processing remains an abstract off-site service in FarmGame.
         private void CreateProcessingYard()
         {
-            CreateStation("Приём урожая", FarmStationKind.Intake, new Vector3(-15f, 0f, -3f), woodMaterial);
-            CreateStation("Обмолот", FarmStationKind.Thresher, new Vector3(-8f, 0f, -3f), yellowPaintMaterial);
-            CreateStation("Очистка и сортировка", FarmStationKind.Cleaner, new Vector3(8f, 0f, -3f), steelMaterial);
-            CreateStation("Зерновой рынок", FarmStationKind.Market, new Vector3(15f, 0f, -3f), concreteMaterial);
-            CreateSilo(new Vector3(-19f, 0f, -9f), 7f);
-            CreateSilo(new Vector3(19f, 0f, -9f), 9f);
-        }
+            var prefab = Resources.Load<GameObject>("Models/grain_cart");
+            var albedo = Resources.Load<Texture2D>("Textures/grain_cart_albedo");
+            if (prefab != null && albedo != null)
+            {
+                var cart = UnityEngine.Object.Instantiate(prefab, worldRoot, false);
+                cart.name = "Tractor and grain cart (parked)";
+                cart.transform.position = new Vector3(-2.3f, 0f, -13.2f);
+                cart.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                var material = Textured("Textures/grain_cart_albedo", Color.white, .16f, Vector2.one);
+                foreach (var renderer in cart.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = material;
+            }
+            else Debug.LogWarning("Missing grain cart model or texture; service point remains available.");
 
-        private void CreateStation(string label, FarmStationKind kind, Vector3 position, Material finish)
-        {
-            var root = new GameObject(label);
+            var root = new GameObject("Grain cart service point");
             root.transform.SetParent(worldRoot, false);
-            root.transform.position = position;
+            root.transform.position = new Vector3(0f, 0f, -10.7f);
             var collider = root.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, 1f, 0f);
-            collider.size = new Vector3(3.8f, 2.8f, 3.8f);
-            root.AddComponent<FarmStation>().Configure(kind, label);
-
-            var body = CreateBox("Machine housing", Vector3.zero, new Vector3(3f, 1.55f, 2.65f), finish, false);
-            body.transform.SetParent(root.transform, false);
-            body.transform.localPosition = new Vector3(0f, .9f, 0f);
-            var hopper = CreateBox("Feed hopper", Vector3.zero, new Vector3(2.2f, .65f, 1.8f), steelMaterial, false);
-            hopper.transform.SetParent(root.transform, false);
-            hopper.transform.localPosition = new Vector3(0f, 2f, 0f);
-            var belt = CreateBox("Short grain conveyor", Vector3.zero, new Vector3(1.2f, .16f, 3.6f), steelMaterial, false);
-            belt.transform.SetParent(root.transform, false);
-            belt.transform.localPosition = new Vector3(0f, .22f, 1.4f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                wheel.name = "Conveyor drum";
-                wheel.transform.SetParent(root.transform, false);
-                wheel.transform.localPosition = new Vector3(side * 1.62f, .65f, 0f);
-                wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                wheel.transform.localScale = new Vector3(.52f, .2f, .52f);
-                wheel.GetComponent<Renderer>().sharedMaterial = steelMaterial;
-                UnityEngine.Object.Destroy(wheel.GetComponent<Collider>());
-                var spin = wheel.AddComponent<SpinBehavior>();
-                spin.localAxis = Vector3.up;
-                spin.degreesPerSecond = 140f + (side + 1) * 30f;
-            }
-            if (kind == FarmStationKind.Intake)
-            {
-                var zone = new GameObject("Grain unload zone");
-                zone.transform.SetParent(root.transform, false);
-                zone.transform.localPosition = new Vector3(0f, 1.3f, 3.6f);
-                var zoneCollider = zone.AddComponent<BoxCollider>();
-                zoneCollider.isTrigger = true;
-                zoneCollider.size = new Vector3(7f, 3f, 6f);
-                zone.AddComponent<UnloadZone>();
-            }
-            CreateSign(root.transform, label);
+            collider.center = new Vector3(0f, 1.15f, 0f);
+            collider.size = new Vector3(10.5f, 2.3f, 1.4f);
+            root.AddComponent<FarmStation>().Configure(FarmStationKind.Intake, "Зерновоз");
+            var zone = new GameObject("Grain cart combine unload zone");
+            zone.transform.SetParent(root.transform, false);
+            zone.transform.localPosition = new Vector3(0f, .4f, 3.6f);
+            var zoneCollider = zone.AddComponent<BoxCollider>();
+            zoneCollider.isTrigger = true;
+            zoneCollider.size = new Vector3(7f, .7f, 6f);
+            zone.AddComponent<UnloadZone>();
+            CreateSign(root.transform, "Зерновоз [E]");
         }
 
         private void CreateSign(Transform parent, string label)
@@ -563,29 +592,12 @@ namespace OrchardShift
             text.fontStyle = signFont != null ? FontStyle.Normal : FontStyle.Bold;
         }
 
-        private void CreateSilo(Vector3 position, float height)
-        {
-            var silo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            silo.name = "Galvanized grain silo";
-            silo.transform.SetParent(worldRoot, false);
-            silo.transform.position = position + Vector3.up * (height * .5f);
-            silo.transform.localScale = new Vector3(3.5f, height * .5f, 3.5f);
-            silo.GetComponent<Renderer>().sharedMaterial = steelMaterial;
-            UnityEngine.Object.Destroy(silo.GetComponent<Collider>());
-            var roof = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            roof.name = "Silo roof";
-            roof.transform.SetParent(worldRoot, false);
-            roof.transform.position = position + Vector3.up * (height + .25f);
-            roof.transform.localScale = new Vector3(3.8f, .28f, 3.8f);
-            roof.GetComponent<Renderer>().sharedMaterial = yellowPaintMaterial;
-            UnityEngine.Object.Destroy(roof.GetComponent<Collider>());
-        }
-
         private void CreateCombineHarvester()
         {
             var machine = new GameObject("Combine harvester — locked upgrade");
             machine.transform.SetParent(worldRoot, false);
-            machine.transform.position = new Vector3(29f, 0f, 16f);
+            // Park beside the yard with the header facing the open field entrance.
+            machine.transform.position = new Vector3(14f, 0f, -10f);
             machine.AddComponent<Rigidbody>();
             var vehicleCollider = machine.AddComponent<BoxCollider>();
             // Hull bottom lines up with the wheel contact plane so the body
@@ -653,66 +665,130 @@ namespace OrchardShift
 
         private void CreateBarn()
         {
-            var barn = new GameObject("Red barn");
+            var barn = new GameObject("Weathered red barn");
             barn.transform.SetParent(worldRoot, false);
-            barn.transform.position = new Vector3(-34f, 0f, -14f);
+            barn.transform.position = new Vector3(-36f, 0f, 13f);
+            // Face the entrance and the initial player approach from the farmyard.
+            barn.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            var trim = Textured("Textures/wooden_rough_planks_albedo", new Color(.82f, .80f, .72f), .12f, Vector2.one);
+            var dark = Plain(new Color(.10f, .11f, .10f), .12f);
+            var foundation = Textured("Textures/barn_concrete_albedo", Color.white, .1f, new Vector2(4f, 1f));
 
-            var body = CreateBox("Barn body", Vector3.zero, new Vector3(14f, 8f, 10f), barnSidingMaterial, false);
-            body.transform.SetParent(barn.transform, false);
-            body.transform.localPosition = new Vector3(0f, 4f, 0f);
+            CreateVehiclePart(barn.transform, "Stone foundation", new Vector3(0f, .28f, 0f), new Vector3(14.2f, .56f, 10.2f), foundation);
+            CreateVehiclePart(barn.transform, "Timber walls", new Vector3(0f, 4.25f, 0f), new Vector3(14f, 7.5f, 10f), barnSidingMaterial);
+            // A single simple solid collision hull; this is an exterior, not an interior.
+            var hull = barn.AddComponent<BoxCollider>();
+            hull.center = new Vector3(0f, 4f, 0f);
+            hull.size = new Vector3(14f, 8f, 10f);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                var panel = CreateBox("Roof slope", Vector3.zero, new Vector3(8.1f, .42f, 10.8f), roofMaterial, false);
+                var panel = CreateBox("Corrugated roof slope", Vector3.zero, new Vector3(8.1f, .28f, 10.8f), roofMaterial, false);
                 panel.transform.SetParent(barn.transform, false);
                 panel.transform.localPosition = new Vector3(side * 3.7f, 9.65f, 0f);
                 panel.transform.localRotation = Quaternion.Euler(0f, 0f, side * -24f);
+                foreach (int end in new[] { -1, 1 })
+                {
+                    BarnBeam(barn.transform, "Gable fascia", new Vector3(0f, 11.4f, end * 5.38f),
+                        new Vector3(side * 7.4f, 8.02f, end * 5.38f), .19f, trim);
+                    CreateVehiclePart(barn.transform, "Corner timber", new Vector3(side * 6.93f, 4.25f, end * 5.04f), new Vector3(.23f, 7.5f, .18f), trim);
+                }
+                CreateVehiclePart(barn.transform, "Eave fascia", new Vector3(side * 7.42f, 8.02f, 0f), new Vector3(.18f, .24f, 10.9f), trim);
             }
-            var ridge = CreateBox("Roof ridge", Vector3.zero, new Vector3(.7f, .38f, 10.9f), roofMaterial, false);
-            ridge.transform.SetParent(barn.transform, false);
-            ridge.transform.localPosition = new Vector3(0f, 11.35f, 0f);
+            CreateVehiclePart(barn.transform, "Roof ridge cap", new Vector3(0f, 11.36f, 0f), new Vector3(.42f, .18f, 10.95f), roofMaterial);
 
-            // Fill the triangular gables rather than leaving a gap behind the roof.
             var gables = new GameObject("Wooden gables");
             gables.transform.SetParent(barn.transform, false);
-            var gableMesh = new Mesh { name = "Barn gables" };
-            gableMesh.vertices = new[] {
+            var mesh = new Mesh { name = "Barn exterior gables" };
+            mesh.vertices = new[] {
                 new Vector3(-7f, 8f, 5f), new Vector3(7f, 8f, 5f), new Vector3(0f, 11.3f, 5f),
                 new Vector3(-7f, 8f, -5f), new Vector3(7f, 8f, -5f), new Vector3(0f, 11.3f, -5f)
             };
-            gableMesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(.5f, 1f),
+            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(.5f, 1f),
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(.5f, 1f) };
-            gableMesh.triangles = new[] { 0, 2, 1, 3, 4, 5 };
-            gableMesh.RecalculateNormals();
-            gableMesh.RecalculateBounds();
-            gables.AddComponent<MeshFilter>().sharedMesh = gableMesh;
+            // Counter-clockwise from outside: front faces +Z, rear faces -Z.
+            mesh.triangles = new[] { 0, 1, 2, 3, 5, 4 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            gables.AddComponent<MeshFilter>().sharedMesh = mesh;
             gables.AddComponent<MeshRenderer>().sharedMaterial = barnSidingMaterial;
 
-            var doorMaterial = Textured("Textures/wooden_rough_planks_albedo", new Color(.55f, .46f, .35f), .16f, new Vector2(1f, 2f));
-            var door = CreateBox("Barn door", Vector3.zero, new Vector3(3.6f, 4.8f, .3f), doorMaterial, false);
-            door.transform.SetParent(barn.transform, false);
-            door.transform.localPosition = new Vector3(-2.5f, 2.4f, 5.05f);
-            var loft = CreateBox("Loft opening", Vector3.zero, new Vector3(2.2f, 1.9f, .3f), Plain(new Color(.10f, .07f, .05f), .1f), false);
-            loft.transform.SetParent(barn.transform, false);
-            loft.transform.localPosition = new Vector3(2.6f, 7.4f, 5.05f);
-            var trim = CreateBox("Barn trim", Vector3.zero, new Vector3(14.2f, .35f, 10.2f), Plain(new Color(.92f, .9f, .84f), .3f), false);
-            trim.transform.SetParent(barn.transform, false);
-            trim.transform.localPosition = new Vector3(0f, 8.1f, 0f);
-
-            // Door framing and cross-bracing give the facade depth and a readable scale.
+            // Double doors and loft give the facade a human scale; they are fixed shut.
+            var doors = Textured("Textures/wooden_rough_planks_albedo", new Color(.56f, .35f, .29f), .13f, new Vector2(1f, 2f));
             for (int side = -1; side <= 1; side += 2)
             {
-                var frame = CreateBox("Door jamb", Vector3.zero, new Vector3(.18f, 5f, .18f), woodMaterial, false);
-                frame.transform.SetParent(barn.transform, false);
-                frame.transform.localPosition = new Vector3(-2.5f + side * 1.86f, 2.5f, 5.24f);
-                var brace = CreateBox("Door diagonal", Vector3.zero, new Vector3(.17f, 5.7f, .12f), woodMaterial, false);
-                brace.transform.SetParent(barn.transform, false);
-                brace.transform.localPosition = new Vector3(-2.5f, 2.4f, 5.25f);
-                brace.transform.localRotation = Quaternion.Euler(0f, 0f, side * 35f);
+                float x = side * 1.03f;
+                CreateVehiclePart(barn.transform, "Sliding barn door", new Vector3(x, 2.45f, 5.08f), new Vector3(2.02f, 4.35f, .14f), doors);
+                CreateVehiclePart(barn.transform, "Door outer trim", new Vector3(side * 2.07f, 2.45f, 5.18f), new Vector3(.16f, 4.45f, .12f), trim);
+                BarnBeam(barn.transform, "Door diagonal", new Vector3(x - .90f, .43f, 5.19f), new Vector3(x + .90f, 4.46f, 5.19f), .13f, trim);
+                BarnBeam(barn.transform, "Door diagonal", new Vector3(x + .90f, .43f, 5.20f), new Vector3(x - .90f, 4.46f, 5.20f), .13f, trim);
             }
-            var lintel = CreateBox("Door lintel", Vector3.zero, new Vector3(3.9f, .18f, .18f), woodMaterial, false);
-            lintel.transform.SetParent(barn.transform, false);
-            lintel.transform.localPosition = new Vector3(-2.5f, 4.95f, 5.24f);
+            CreateVehiclePart(barn.transform, "Door centre stile", new Vector3(0f, 2.45f, 5.19f), new Vector3(.12f, 4.4f, .12f), trim);
+            CreateVehiclePart(barn.transform, "Door header", new Vector3(0f, 4.74f, 5.18f), new Vector3(4.35f, .18f, .12f), trim);
+            CreateVehiclePart(barn.transform, "Sliding door track", new Vector3(0f, 5.05f, 5.22f), new Vector3(5.2f, .10f, .12f), steelMaterial);
+            CreateVehiclePart(barn.transform, "Loft shadow", new Vector3(0f, 8.25f, 5.04f), new Vector3(1.65f, 1.42f, .09f), dark);
+            CreateVehiclePart(barn.transform, "Loft sill", new Vector3(0f, 7.50f, 5.14f), new Vector3(1.95f, .14f, .15f), trim);
+            CreateVehiclePart(barn.transform, "Loft top", new Vector3(0f, 9f, 5.14f), new Vector3(1.95f, .14f, .15f), trim);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateVehiclePart(barn.transform, "Loft side", new Vector3(side * .9f, 8.25f, 5.14f), new Vector3(.14f, 1.6f, .15f), trim);
+                CreateVehiclePart(barn.transform, "Facade window", new Vector3(side * 4.65f, 3.8f, 5.05f), new Vector3(1.18f, 1.55f, .08f), dark);
+                CreateVehiclePart(barn.transform, "Window sill", new Vector3(side * 4.65f, 3.0f, 5.14f), new Vector3(1.4f, .13f, .14f), trim);
+                CreateVehiclePart(barn.transform, "Window lintel", new Vector3(side * 4.65f, 4.6f, 5.14f), new Vector3(1.4f, .13f, .14f), trim);
+                CreateVehiclePart(barn.transform, "Window upright", new Vector3(side * 4.65f, 3.8f, 5.14f), new Vector3(.09f, 1.55f, .14f), trim);
+                CreateVehiclePart(barn.transform, "Window crossbar", new Vector3(side * 4.65f, 3.8f, 5.14f), new Vector3(1.2f, .09f, .14f), trim);
+            }
+        }
+
+        // Rectangular trim aligned between points in the parent's local space.
+        private void BarnBeam(Transform parent, string name, Vector3 from, Vector3 to, float thickness, Material material)
+        {
+            var beam = CreateBox(name, Vector3.zero, new Vector3(thickness, Vector3.Distance(from, to), thickness), material, false);
+            beam.transform.SetParent(parent, false);
+            beam.transform.localPosition = (from + to) * .5f;
+            beam.transform.localRotation = Quaternion.FromToRotation(Vector3.up, to - from);
+        }
+
+        // Farm landmark only: no processing logic or square factory building.
+        private void CreateFarmSilo()
+        {
+            var root = new GameObject("Galvanized farm grain bin");
+            root.transform.SetParent(worldRoot, false);
+            root.transform.position = new Vector3(-36f, 0f, 28f);
+            var bin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            bin.name = "Corrugated steel bin";
+            bin.transform.SetParent(root.transform, false);
+            bin.transform.localPosition = new Vector3(0f, 4.4f, 0f);
+            bin.transform.localScale = new Vector3(4.4f, 4.4f, 4.4f);
+            bin.GetComponent<Renderer>().sharedMaterial = steelMaterial;
+            var roofObject = new GameObject("Conical bin roof");
+            roofObject.transform.SetParent(root.transform, false);
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            var uvs = new List<Vector2>();
+            const int sides = 32;
+            // Per-face vertices keep the texture aligned and allow a faceted roof.
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * 2f * Mathf.PI / sides;
+                float b = (i + 1) * 2f * Mathf.PI / sides;
+                int first = vertices.Count;
+                vertices.Add(new Vector3(Mathf.Cos(a) * 2.35f, 8.8f, Mathf.Sin(a) * 2.35f));
+                vertices.Add(new Vector3(0f, 10.65f, 0f));
+                vertices.Add(new Vector3(Mathf.Cos(b) * 2.35f, 8.8f, Mathf.Sin(b) * 2.35f));
+                uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(.5f, 1f)); uvs.Add(new Vector2(1f, 0f));
+                triangles.Add(first); triangles.Add(first + 1); triangles.Add(first + 2);
+            }
+            var roof = new Mesh { name = "Grain bin roof" };
+            roof.SetVertices(vertices); roof.SetTriangles(triangles, 0); roof.SetUVs(0, uvs);
+            roof.RecalculateNormals(); roof.RecalculateBounds();
+            roofObject.AddComponent<MeshFilter>().sharedMesh = roof;
+            roofObject.AddComponent<MeshRenderer>().sharedMaterial = roofMaterial;
+            // Ladder components are visual only; the bin cylinder keeps its collider.
+            for (int side = -1; side <= 1; side += 2)
+                CreateVehiclePart(root.transform, "Ladder rail", new Vector3(side * .34f, 4.4f, 2.24f), new Vector3(.07f, 8.7f, .07f), steelMaterial);
+            for (int rung = 0; rung < 20; rung++)
+                CreateVehiclePart(root.transform, "Ladder rung", new Vector3(0f, .4f + rung * .42f, 2.27f), new Vector3(.72f, .045f, .055f), steelMaterial);
         }
 
         // Poly Haven CC0 scans, converted to OBJ for Unity's built-in model importer.
@@ -721,9 +797,9 @@ namespace OrchardShift
         {
             string[] names = { "rock_07", "rock_09" };
             Vector3[] positions = {
-                new Vector3(-29f, 0f, -7f), new Vector3(-31f, 0f, 1f),
-                new Vector3(32f, 0f, -14f), new Vector3(34f, 0f, 11f),
-                new Vector3(-30f, 0f, 24f), new Vector3(35f, 0f, 37f)
+                new Vector3(-49f, 0f, -11f), new Vector3(-48f, 0f, 40f),
+                new Vector3(38f, 0f, -20f), new Vector3(43f, 0f, 17f),
+                new Vector3(-49f, 0f, 65f), new Vector3(39f, 0f, 76f)
             };
             for (int type = 0; type < names.Length; type++)
             {
@@ -750,9 +826,11 @@ namespace OrchardShift
         // are converted from glTF ARM to URP metallic/occlusion/smoothness on disk.
         private void CreateScannedFarmProps()
         {
-            PlaceScannedProp("tool_cart", new Vector3(-23f, 0f, -10f), 25f, 1f);
-            PlaceScannedProp("tree_stump_01", new Vector3(33f, 0f, -21f), 60f, 1f);
-            PlaceScannedProp("tree_stump_01", new Vector3(-33f, 0f, 17f), 165f, .8f);
+            PlaceScannedProp("tool_cart", new Vector3(-40f, 0f, 5f), 25f, 1f);
+            PlaceScannedProp("barrel_03", new Vector3(-17.6f, 0f, -6.2f), 28f, 1f);
+            PlaceScannedProp("barrel_03", new Vector3(-16.6f, 0f, -6.6f), 165f, .95f);
+            PlaceScannedProp("tree_stump_01", new Vector3(44f, 0f, -27f), 60f, 1f);
+            PlaceScannedProp("tree_stump_01", new Vector3(-54f, 0f, 5f), 165f, .8f);
         }
 
         private void PlaceScannedProp(string name, Vector3 position, float angle, float scale)
@@ -790,22 +868,121 @@ namespace OrchardShift
             var greens = new[] { canopyA, canopyB, canopyC };
             var spots = new List<Vector3>();
             for (float z = -26f; z < 270f; z += 26f)
-                spots.Add(new Vector3(34f + (float)random.NextDouble() * 10f, 0f, z + (float)random.NextDouble() * 8f));
+            {
+                float x = 34f + (float)random.NextDouble() * 10f;
+                float zz = z + (float)random.NextDouble() * 8f;
+                if (!IsBuiltArea(x, zz)) spots.Add(new Vector3(x, 0f, zz));
+            }
             for (float z = -16f; z < 210f; z += 27f)
             {
                 float x = -30f - (float)random.NextDouble() * 12f;
                 float zz = z + (float)random.NextDouble() * 8f;
-                if (x > -44f && x < -25f && zz > -23f && zz < -5f) continue;
+                if (IsBuiltArea(x, zz)) continue;
                 spots.Add(new Vector3(x, 0f, zz));
             }
             for (float x = -48f; x <= 48f; x += 16f)
             {
                 float xx = x + (float)random.NextDouble() * 6f;
                 float zz = -32f - (float)random.NextDouble() * 12f;
-                if (xx > -44f && xx < -25f && zz > -24f) continue;
+                if (IsBuiltArea(xx, zz)) continue;
                 spots.Add(new Vector3(xx, 0f, zz));
             }
-            foreach (var spot in spots) CreateTree(spot, .8f + (float)random.NextDouble() * .6f, greens[random.Next(greens.Length)], greens[random.Next(greens.Length)], random);
+            // Limit full-mesh trees pending a target-hardware profile. Keep the
+            // procedural fallback if the FBX, prefab, or its textures fail to import.
+            var treePrefab = Resources.Load<GameObject>("TreePack/yard_tree_1");
+            var alternateTreePrefab = Resources.Load<GameObject>("TreePack/yard_tree_2");
+            var treeMaterials = CreateImportedTreeMaterials();
+            int detailedCount = 0;
+            foreach (var spot in spots)
+            {
+                float scale = .8f + (float)random.NextDouble() * .6f;
+                var leafA = greens[random.Next(greens.Length)];
+                var leafB = greens[random.Next(greens.Length)];
+                bool nearYard = spot.z > -48f && spot.z < 60f;
+                var selectedTree = detailedCount % 2 == 1 && alternateTreePrefab != null ? alternateTreePrefab : treePrefab;
+                if (nearYard && detailedCount < 12 && selectedTree != null && treeMaterials != null &&
+                    TryCreateImportedTree(selectedTree, treeMaterials, spot, scale, (float)random.NextDouble() * 360f))
+                {
+                    detailedCount++;
+                }
+                else CreateTree(spot, scale, leafA, leafB, random);
+            }
+        }
+
+        private static Dictionary<string, Material> CreateImportedTreeMaterials()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) return null;
+            var textures = new Texture2D[6];
+            for (int i = 0; i < 6; i++)
+            {
+                string key = i == 5 ? "trunk-01-1" : "branch-" + (i + 1).ToString("00") + "-1";
+                textures[i] = Resources.Load<Texture2D>("TreePack/" + key + "_baseColor");
+                if (textures[i] == null)
+                {
+                    Debug.LogWarning("Missing tree texture: " + key);
+                    return null;
+                }
+            }
+            var materials = new Dictionary<string, Material>();
+            for (int i = 0; i < textures.Length; i++)
+            {
+                string key = i == 5 ? "trunk-01-1" : "branch-" + (i + 1).ToString("00") + "-1";
+                var material = new Material(shader) { name = "Shapespark URP " + key, mainTexture = textures[i], color = Color.white, enableInstancing = true };
+                SetSmoothness(material, .1f);
+                if (i != 5)
+                {
+                    material.SetFloat("_AlphaClip", 1f);
+                    material.SetFloat("_Cutoff", .45f);
+                    material.SetFloat("_Cull", (float)CullMode.Off);
+                    material.EnableKeyword("_ALPHATEST_ON");
+                    material.SetOverrideTag("RenderType", "TransparentCutout");
+                    material.renderQueue = (int)RenderQueue.AlphaTest;
+                }
+                materials.Add(key, material);
+            }
+            return materials;
+        }
+
+        private bool TryCreateImportedTree(GameObject prefab, Dictionary<string, Material> materials, Vector3 position, float scale, float yaw)
+        {
+            var tree = UnityEngine.Object.Instantiate(prefab, worldRoot, false);
+            tree.name = "Shapespark tree";
+            tree.transform.position = position;
+            tree.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * prefab.transform.localRotation;
+            var renderers = tree.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0)
+            {
+                UnityEngine.Object.Destroy(tree);
+                return false;
+            }
+            foreach (var renderer in renderers)
+            {
+                var original = renderer.sharedMaterial;
+                if (original == null || !materials.ContainsKey(original.name))
+                {
+                    Debug.LogWarning("Unexpected material in imported tree; using fallback.");
+                    UnityEngine.Object.Destroy(tree);
+                    return false;
+                }
+                renderer.sharedMaterial = materials[original.name];
+            }
+            // The imported asset has a non-zero origin. Normalize its world-space
+            // bounds to a sensible height and settle it on the ground.
+            var bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            if (bounds.size.y < .05f || bounds.size.y > 10000f)
+            {
+                UnityEngine.Object.Destroy(tree);
+                return false;
+            }
+            tree.transform.localScale *= 5f * scale / bounds.size.y;
+            bounds = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+            tree.transform.position += new Vector3(position.x - bounds.center.x, position.y - bounds.min.y, position.z - bounds.center.z);
+            var animator = tree.GetComponent<Animator>();
+            if (animator != null) animator.enabled = false;
+            return true;
         }
 
         private void CreateTree(Vector3 position, float scale, Material leafA, Material leafB, System.Random random)
@@ -842,9 +1019,9 @@ namespace OrchardShift
         {
             var bales = new[]
             {
-                new Vector3(-25f, .62f, -5f),
-                new Vector3(-23.6f, .62f, -2.6f),
-                new Vector3(-26.4f, .62f, -2.2f)
+                new Vector3(-41.6f, .62f, 2.5f),
+                new Vector3(-39.5f, .62f, 1f),
+                new Vector3(-42f, .62f, -.4f)
             };
             foreach (var p in bales)
             {
@@ -859,20 +1036,6 @@ namespace OrchardShift
             }
             CreateBox("Supply crate A", new Vector3(-13f, .45f, -6.6f), new Vector3(.9f, .9f, .9f), woodMaterial, false).transform.SetParent(worldRoot, true);
             CreateBox("Supply crate B", new Vector3(-12.1f, .42f, -5.7f), new Vector3(.84f, .84f, .84f), woodMaterial, false).transform.SetParent(worldRoot, true);
-            var barrelA = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            barrelA.name = "Fuel barrel";
-            barrelA.transform.SetParent(worldRoot, false);
-            barrelA.transform.position = new Vector3(-17.6f, .55f, -6.2f);
-            barrelA.transform.localScale = new Vector3(.62f, .55f, .62f);
-            barrelA.GetComponent<Renderer>().sharedMaterial = yellowPaintMaterial;
-            UnityEngine.Object.Destroy(barrelA.GetComponent<Collider>());
-            var barrelB = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            barrelB.name = "Water barrel";
-            barrelB.transform.SetParent(worldRoot, false);
-            barrelB.transform.position = new Vector3(-16.6f, .55f, -6.6f);
-            barrelB.transform.localScale = new Vector3(.62f, .55f, .62f);
-            barrelB.GetComponent<Renderer>().sharedMaterial = steelMaterial;
-            UnityEngine.Object.Destroy(barrelB.GetComponent<Collider>());
         }
 
         private void CreatePowerLines()
@@ -1042,7 +1205,7 @@ namespace OrchardShift
             var random = new System.Random(20261);
             var tufts = new List<Vector3>();
             int attempts = 0;
-            while (tufts.Count < 700 && attempts < 6000)
+            while (tufts.Count < 2400 && attempts < 16000)
             {
                 attempts++;
                 float x = -75f + (float)random.NextDouble() * 150f;
@@ -1088,13 +1251,15 @@ namespace OrchardShift
             grassObject.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
 
+        private static bool IsBarnArea(float x, float z) =>
+            x > -51f && x < -24f && z > -4f && z < 33f;
+
         private static bool IsBuiltArea(float x, float z)
         {
             if (x > -24f && x < 24f && z > 3.5f && z < 380f) return true;   // wheat field, all sizes
-            if (x > -21f && x < 21f && z > -18.5f && z < 7.5f) return true; // concrete apron
-            if (x > 24f && x < 31f && z > -62f && z < 292f) return true;    // access road
-            if (x > -43f && x < -25f && z > -21f && z < -7f) return true;   // barn
-            if (x > -28f && x < -22f && z > -8f && z < -1f) return true;    // hay bales
+            if (x > -26f && x < 26f && z > -23f && z < 1f) return true;     // yard
+            if (x > 24f && x < 31f && z > -66f && z < 366f) return true;    // east lane
+            if (IsBarnArea(x, z)) return true;                                 // barn, bin and track
             float pondDx = (x - 40f) / 9f;
             float pondDz = (z - 2f) / 7f;
             if (pondDx * pondDx + pondDz * pondDz < 1f) return true;        // pond

@@ -30,3 +30,22 @@ These links are references, not installed dependencies, and not all are applicab
 - [Tree Stump 01](https://polyhaven.com/a/tree_stump_01), Rob Tuytel; [1K glTF mirror](https://github.com/zuujis-cc0/polyhaven-models-nature-5/tree/main/tree_stump_01/1k), 41,046 triangles.
 
 Both are Poly Haven CC0. Geometry converted from glTF to OBJ and diffuse/normal maps preserved. ARM channels (AO, roughness, metallic) were repacked as a linear URP PNG (metallic R, AO G, inverse roughness A); the stump's glTF metallic factor of zero is applied. One cart and two stumps are currently decorative and non-colliding. Unity import, URP variant availability, texture orientation and real rendering remain unverified.
+
+## Shapespark tree work in progress
+
+`TreePack/tree_1`, `TreePack/tree_2` and their six shared material textures are from Shapespark's [low-poly exterior plants kit](https://github.com/shapespark/shapespark-assets), [CC0 1.0](https://github.com/shapespark/shapespark-assets/blob/master/LICENSE), using [mikemahoney218's Unity conversion](https://github.com/mikemahoney218/tree_models). The upstream GitHub source describes its assets as CC0; original creators' Sketchfab description also states CC0, though the Sketchfab UI lists attribution. Credit is included here regardless. Unity asset GUIDs, prefab filenames and material selection were changed; source prefab geometry and images are unmodified.
+
+Only a small number of trees close to the yard use it. Leaf materials are recreated as double-sided URP Lit cutouts, with procedural fallback for missing assets or invalid bounds. This asset is low-poly/alpha-card foliage, not a photoreal scan; Unity import/render/shader-variant behavior and performance are unverified. Remaining placeholders are not finished, and this branch is intentionally not considered release-ready.
+
+## Original wheat head artwork
+
+The wheat ear cutout in `Assets/Resources/Textures/wheat_head_albedo.png` was generated from `Tools/SourceArt/wheat_head_source.png`, an original AI-generated image made for this project, not a photograph or a third-party scan. `Tools/generate_wheat_head.py` keys the black background and produces the reproducible RGBA asset. Heads use intersecting cards with alpha clipping and wind, preserving the per-stalk vertex layout; they are not fully modeled 3D wheat. Texture appearance, import and shader variants remain unverified in Unity and a player build.
+
+## Tractor with grain cart
+
+* **Tractor with grain cart**, by Kayque Rotondo, from [Agribusiness & Agriculture 3D Props](https://github.com/kayquer/agribusiness-agriculture-3d-props), [source GLB](https://github.com/kayquer/agribusiness-agriculture-3d-props/blob/main/models/tractor_with_grain_cart.glb), [CC0 1.0](https://github.com/kayquer/agribusiness-agriculture-3d-props/blob/main/LICENSE). Low-poly, 2,406 triangles. Source retained in `Tools/SourceArt/tractor_with_grain_cart.glb`. `Tools/convert_grain_cart.py` converts to an OBJ with a deliberately lossy, per-triangle atlas that approximates original vertex colours and source textures. Parked service point only; no transport animation or driving. Unity rendering/import and placement are unverified.
+
+## Barn siding and barrels
+
+* [WoodSiding005](https://ambientcg.com/a/WoodSiding005) by ambientCG, [CC0 1.0](https://docs.ambientcg.com/license/), via [zuujis-cc0 mirror](https://github.com/zuujis-cc0/ambientcg-materials-wood-siding/tree/main/WoodSiding005/1K-JPG). The unchanged 1K color and OpenGL normal JPEGs are named `barn_red_siding_albedo.jpg` and `barn_red_siding_normal.jpg`.
+* [Barrel 03](https://polyhaven.com/a/barrel_03) by Serhii Khromov, [Poly Haven CC0](https://polyhaven.com/license), via [zuujis-cc0 mirror](https://github.com/zuujis-cc0/polyhaven-models-containers-and-storage/tree/main/barrel_03/1k). 1,473 triangles; glTF converted to OBJ with UVs and normals; ARM packed to URP metallic/occlusion/smoothness RGBA. Two static instances. Unity import, handedness, material output and performance remain unverified.
