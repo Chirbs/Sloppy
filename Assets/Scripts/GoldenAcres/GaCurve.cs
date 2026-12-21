@@ -121,6 +121,7 @@ namespace OrchardShift
                 else high = mid;
             }
             int index = low;
+            if (index <= 0) return 0f;
             float segment = lengths[index] - lengths[index - 1];
             float t = (index - 1) / (float)(lengths.Length - 1);
             if (segment > 1e-9f)
