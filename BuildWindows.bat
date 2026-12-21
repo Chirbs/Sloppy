@@ -6,10 +6,10 @@ if "%UNITY_EDITOR%"=="" (
   exit /b 2
 )
 if not exist "%~dp0Build" mkdir "%~dp0Build"
-"%UNITY_EDITOR%" -batchmode -nographics -quit -projectPath "%~dp0" -executeMethod BuildWindows.Build -logFile "%~dp0Build\unity-build.log"
+"%UNITY_EDITOR%" -batchmode -nographics -quit -projectPath "%~dp0" -executeMethod GaBuild.BuildWindows -logFile "%~dp0Build\unity-build.log"
 if errorlevel 1 (
   echo Unity build failed. See "%~dp0Build\unity-build.log"
   exit /b 1
 )
-echo Built "%~dp0Build\GoldenField.exe"
+echo Built "%~dp0Build\GoldenAcres.exe"
 endlocal
