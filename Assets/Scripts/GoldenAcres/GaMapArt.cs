@@ -20,9 +20,8 @@ namespace OrchardShift
 
         private const int S = 1024;
         private const float K = S / 200f;
-        private readonly List<Vector2>[] plotPolygons = new List<Vector2>[GaData.CropTotal];
         private readonly List<Vector2> outlinePolygon;
-        private readonly bool[] plotCut = new bool[GaData.CropTotal];
+        private readonly byte[] plotTiles = new byte[GaData.CropTotal];
 
         private static Color32 H(string hex, float alpha = 1f)
         {
@@ -36,8 +35,6 @@ namespace OrchardShift
         public GaMapArt()
         {
             outlinePolygon = PlotPolygon(0, 0, 1, 1);
-            for (int i = 0; i < GaData.CropTotal; i++)
-                plotPolygons[i] = PlotPolygon(i / GaData.CropColumns, i % GaData.CropColumns, GaData.CropRows, GaData.CropColumns);
 
             var baseBuffer = PaintBase();
             MapTexture = ToTexture(baseBuffer, "FarmMap");
@@ -47,16 +44,18 @@ namespace OrchardShift
             foreach (var tex in new[] { MapTexture, MapCircleTexture, PlotTexture, PlotCircleTexture, ArrowTexture })
             {
                 tex.wrapMode = TextureWrapMode.Clamp;
-                tex.anisotropyLevel = 4;
             }
         }
 
-        public void SetHarvested(bool[] cut)
+        /// <summary>Replaces the harvested-tile bitmap (256×256 bytes, 0 = standing).</summary>
+        public void SetHarvested(byte[] tiles)
         {
             bool changed = false;
-            for (int i = 0; i < GaData.CropTotal && i < cut.Length; i++)
+            for (int i = 0; i < GaData.CropTotal && i < tiles.Length; i++)
             {
-                if (plotCut[i] != cut[i]) { changed = true; plotCut[i] = cut[i]; }
+                bool was = plotTiles[i] != 0;
+                bool now = tiles[i] != 0;
+                if (was != now) { changed = true; plotTiles[i] = tiles[i]; }
             }
             if (changed) PaintPlots();
         }
@@ -68,7 +67,7 @@ namespace OrchardShift
             {
                 float z = GaData.FieldBack + (GaData.FieldFront - GaData.FieldBack) * ((row + t) / rows);
                 float left = GaData.FieldLeft(z);
-                return Px(Svg(left + (GaData.FieldRight - left) * ((col + side) / (float)cols), z));
+                return Px(Svg(left + GaData.FieldWidth * ((col + side) / (float)cols), z));
             }
             for (int i = 0; i <= 16; i++) pts.Add(Edge(i / 16f, 0));
             for (int i = 16; i >= 0; i--) pts.Add(Edge(i / 16f, 1));
@@ -275,7 +274,6 @@ namespace OrchardShift
             var tex = new Texture2D(S, S, TextureFormat.RGBA32, true) { name = name };
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return tex;
         }
 
@@ -502,7 +500,7 @@ namespace OrchardShift
             {
                 float x = -40f + (float)rng.Next() * 78f;
                 float z = -36f + (float)rng.Next() * 83f;
-                bool inField = z > GaData.FieldBack - 2.3f && x > GaData.FieldLeft(Mathf.Min(z, GaData.FieldFront)) - 6.4f && x < GaData.FieldRight + 3.1f;
+                bool inField = z > GaData.FieldBack - 2.3f && x > GaData.FieldLeft(Mathf.Min(z, GaData.FieldFront)) - 6.4f && x < GaData.FieldRight(Mathf.Clamp(z, GaData.FieldBack, GaData.FieldFront)) + 3.1f;
                 bool inYard = x > -19.45f && x < 22.0f && z > -19.6f && z < 1.1f;
                 if (inField || inYard) continue;
                 trees.Add(new Vector3(x, z, 1.4f + (float)rng.Next() * 3.4f));
@@ -628,11 +626,19 @@ namespace OrchardShift
         private void PaintPlots()
         {
             var buf = new Color32[S * S];
-            for (int i = 0; i < GaData.CropTotal; i++)
+            // Only tiles inside the painted canvas area are drawn (the field is
+            // 512 m deep; the local map canvas covers roughly x ∈ [-44, 44],
+            // z ∈ [-37, 51]).
+            for (int row = 0; row < GaData.CropRows; row++)
+            for (int col = 0; col < GaData.CropColumns; col++)
             {
-                Color32 fill = plotCut[i] ? H("#806344") : (i % 3 == 1 ? H("#ca9d54") : H("#c39a52"));
-                FillPolygon(buf, plotPolygons[i], fill);
-                StrokePolyline(buf, plotPolygons[i], 0.35f * K, H("#8e713e"), true);
+                int i = row * GaData.CropColumns + col;
+                Vector2 center = GaData.CropCenter(i);
+                if (center.x < -46f || center.x > 46f || center.y < -39f || center.y > 53f) continue;
+                var polygon = PlotPolygon(row, col, GaData.CropRows, GaData.CropColumns);
+                Color32 fill = plotTiles[i] != 0 ? H("#806344") : (i % 3 == 1 ? H("#ca9d54") : H("#c39a52"));
+                FillPolygon(buf, polygon, fill);
+                StrokePolyline(buf, polygon, 0.35f * K, H("#8e713e"), true);
             }
             // Furrow striping over the whole outline, rotated -4 degrees.
             float ang = -4f * Mathf.Deg2Rad;
@@ -682,7 +688,6 @@ namespace OrchardShift
             }
             tex.SetPixels32(flipped);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return tex;
         }
 

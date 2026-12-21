@@ -23,11 +23,8 @@ namespace OrchardShift
             };
             if (art.Valley != null)
             {
-                art.Valley.wrapMode = TextureWrapMode.MirroredRepeatWrapping;
-                art.Valley.anisotropyLevel = 8;
+                art.Valley.wrapMode = TextureWrapMode.MirroredRepeat;
             }
-            if (art.Canopy != null) art.Canopy.anisotropyLevel = 3;
-            if (art.Wheat != null) art.Wheat.anisotropyLevel = 3;
             return art;
         }
     }
@@ -38,8 +35,8 @@ namespace OrchardShift
     /// </summary>
     public static class GaWorldBuilder
     {
-        public const float FogStart = 59f;
-        public const float FogEnd = 150f;
+        public const float FogStart = 170f;
+        public const float FogEnd = 1050f;
         public static readonly Color FogColor = new Color(0xa9 / 255f, 0xa5 / 255f, 0x8c / 255f, 1f);
 
         public static Material MakeBreezeMaterial(Texture2D map, Color tint, float alphaClip, float windScale,
@@ -133,7 +130,7 @@ namespace OrchardShift
             mesh.SetVertices(positions);
             mesh.SetUVs(0, uvs);
             mesh.SetColors(colors);
-            mesh.SetIndices(indices, MeshTopology.Triangles, false);
+            mesh.SetIndices(indices, MeshTopology.Triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
@@ -141,22 +138,23 @@ namespace OrchardShift
 
         public static void BuildGround(Transform parent)
         {
-            // Rolling grass terrain (PlaneGeometry 322×322, 142 segments).
+            // Rolling grass terrain (PlaneGeometry 1500×1500, 180 segments,
+            // translated by (250, 0, 250) — port of makeGround in art.ts).
             var grassMap = GaCanvasTextures.GroundMap(false);
             var grassMaterial = MakeLitGround(Color.white, grassMap);
-            const int segments = 142;
-            float step = 322f / segments;
+            const int segments = 180;
+            float step = 1500f / segments;
             var terrain = BuildGrid(segments, segments,
                 (iu, iv) =>
                 {
-                    float x = -161f + iu * step;
-                    float z = -161f + iv * step;
+                    float x = -500f + iu * step;
+                    float z = -500f + iv * step;
                     return new Vector3(x, GaData.TerrainY(x, z) - 0.028f, z);
                 },
                 (iu, iv) =>
                 {
-                    float x = -161f + iu * step;
-                    float z = -161f + iv * step;
+                    float x = -500f + iu * step;
+                    float z = -500f + iv * step;
                     return new Vector2(x * 0.22f, z * 0.22f);
                 },
                 (iu, iv) =>
@@ -169,39 +167,49 @@ namespace OrchardShift
                 },
                 "Terrain");
             var terrainGo = GaGeo.MeshObject(parent, terrain, grassMaterial);
-            terrainGo.GetComponent<MeshRenderer>().receiveShadow = true;
+            terrainGo.GetComponent<MeshRenderer>().receiveShadows = true;
 
-            // Furrowed field soil following the field's curved left edge.
+            // Distant horizon sheet (6000×6000 at y = -0.11, same offset).
+            var horizonMaterial = MakeLitGround(new Color(0xdb / 255f, 0xd1 / 255f, 0xb6 / 255f, 1f), grassMap);
+            var horizon = BuildGrid(1, 1,
+                (iu, iv) => new Vector3(-2750f + iu * 6000f, -0.11f, -2750f + iv * 6000f),
+                (iu, iv) => new Vector2((-2750f + iu * 6000f) * 0.22f, (-2750f + iv * 6000f) * 0.22f),
+                (iu, iv) => Color.white,
+                "Horizon");
+            var horizonGo = GaGeo.MeshObject(parent, horizon, horizonMaterial);
+            horizonGo.GetComponent<MeshRenderer>().receiveShadows = false;
+
+            // Furrowed field soil following the field's curved left edge (128×128 grid).
             var soilMap = GaCanvasTextures.GroundMap(true);
             var soilMaterial = MakeLitGround(new Color(0xa0 / 255f, 0x7a / 255f, 0x4c / 255f, 1f), soilMap);
-            var field = BuildGrid(92, 60,
+            var field = BuildGrid(128, 128,
                 (iu, iv) =>
                 {
-                    float z = GaData.FieldBack + (iv / 60f) * (GaData.FieldFront - GaData.FieldBack);
+                    float z = GaData.FieldBack + (iv / 128f) * (GaData.FieldFront - GaData.FieldBack);
                     float l = GaData.FieldLeft(z);
-                    float x = l + (iu / 92f) * (GaData.FieldRight - l);
+                    float x = l + (iu / 128f) * GaData.FieldWidth;
                     float furrow = Mathf.Cos(x * 12.8f + Mathf.Sin(z * 1.6f) * 0.17f);
                     return new Vector3(x, 0.018f + furrow * 0.009f, z);
                 },
                 (iu, iv) =>
                 {
-                    float z = GaData.FieldBack + (iv / 60f) * (GaData.FieldFront - GaData.FieldBack);
+                    float z = GaData.FieldBack + (iv / 128f) * (GaData.FieldFront - GaData.FieldBack);
                     float l = GaData.FieldLeft(z);
-                    float x = l + (iu / 92f) * (GaData.FieldRight - l);
+                    float x = l + (iu / 128f) * GaData.FieldWidth;
                     return new Vector2(x * 0.52f, z * 0.44f);
                 },
                 (iu, iv) =>
                 {
-                    float z = GaData.FieldBack + (iv / 60f) * (GaData.FieldFront - GaData.FieldBack);
+                    float z = GaData.FieldBack + (iv / 128f) * (GaData.FieldFront - GaData.FieldBack);
                     float l = GaData.FieldLeft(z);
-                    float x = l + (iu / 92f) * (GaData.FieldRight - l);
+                    float x = l + (iu / 128f) * GaData.FieldWidth;
                     float furrow = Mathf.Cos(x * 12.8f + Mathf.Sin(z * 1.6f) * 0.17f);
                     float a = 0.84f + furrow * 0.19f + Mathf.Sin(x * 0.73f + z * 0.32f) * 0.10f;
                     return new Color(a, a, a, 1f);
                 },
                 "FieldSoil");
             var fieldGo = GaGeo.MeshObject(parent, field, soilMaterial);
-            fieldGo.GetComponent<MeshRenderer>().receiveShadow = true;
+            fieldGo.GetComponent<MeshRenderer>().receiveShadows = true;
 
             // Dirt roads with twin ruts.
             var trackMap = GaCanvasTextures.TrackMap(soilMap);
@@ -265,7 +273,7 @@ namespace OrchardShift
                     new Vector2(1f, v0), new Vector2(1f, v1), new Vector2(0f, v1), Color.white);
             }
             var go = GaGeo.MeshObject(parent, builder.Build("Road"), material);
-            go.GetComponent<MeshRenderer>().receiveShadow = true;
+            go.GetComponent<MeshRenderer>().receiveShadows = true;
         }
 
         public static GameObject BuildSky(Transform parent, Texture2D valley)
@@ -276,13 +284,13 @@ namespace OrchardShift
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = "Sky";
             go.transform.SetParent(parent, false);
-            go.transform.localScale = new Vector3(222f, 222f, 222f);
+            go.transform.localScale = new Vector3(1900f, 1900f, 1900f);
             var collider = go.GetComponent<Collider>();
             if (collider != null) UnityEngine.Object.Destroy(collider);
             var renderer = go.GetComponent<Renderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadow = false;
+            renderer.receiveShadows = false;
             return go;
         }
 
@@ -295,7 +303,7 @@ namespace OrchardShift
             go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
             var renderer = go.GetComponent<Renderer>();
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadow = false;
+            renderer.receiveShadows = false;
             return go;
         }
     }

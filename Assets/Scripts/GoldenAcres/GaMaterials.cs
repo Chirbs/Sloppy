@@ -31,8 +31,6 @@ namespace OrchardShift
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, true);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
-            tex.anisotropyLevel = 8;
             if (repeat) tex.wrapMode = TextureWrapMode.Repeat;
             return tex;
         }

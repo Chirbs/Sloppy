@@ -4,268 +4,6 @@ using UnityEngine;
 
 namespace OrchardShift
 {
-    public sealed class GaStalk
-    {
-        public Vector3 Base;
-        public Quaternion Rotation;
-        public Vector3 Scale;
-        public Color Tint;
-        public float StubbleScaleY;
-        public float StubbleYaw;
-        public bool Harvested;
-    }
-
-    public sealed class GaWheatPatch
-    {
-        public int Index;
-        public bool SinglePlane;
-        public int GlobalOffset;
-        public List<GaStalk> Stalks = new List<GaStalk>();
-        public GameObject WheatObject;
-        public GameObject StubbleObject;
-        public Vector2 Center;
-    }
-
-    /// <summary>
-    /// The wheat field. Distribution matches makeWheat() in farm_html exactly
-    /// (same seeded RNG stream), but stalks are kept individually addressable so
-    /// the first-person player gathers them one ear at a time.
-    /// </summary>
-    public sealed class GaWheatField
-    {
-        private Transform parent;
-        private Material wheatMaterial;
-        private Material stubbleMaterial;
-        public List<GaWheatPatch> Patches = new List<GaWheatPatch>();
-        public int TotalStalks { get; private set; }
-        public int HarvestedCount { get; private set; }
-
-        private static Color HexColor(uint hex)
-        {
-            float r = ((hex >> 16) & 0xFF) / 255f;
-            float g = ((hex >> 8) & 0xFF) / 255f;
-            float b = (hex & 0xFF) / 255f;
-            return new Color(r, g, b, 1f);
-        }
-
-        public static GaWheatField Build(Transform parentTransform, Texture2D wheatTexture, bool[] restored = null)
-        {
-            var field = new GaWheatField();
-            field.parent = parentTransform;
-            field.wheatMaterial = GaWorldBuilder.MakeBreezeMaterial(wheatTexture, Color.white, 0.27f, 0.118f, 0.095f, -0.025f, true);
-            field.stubbleMaterial = GaStructures.PlainLit("#b28f4b", 1f);
-            var rng = new GaRandom(1019u);
-            var palette = new[] { 0xffeac4u, 0xf6c981u, 0xffda9cu, 0xd9ad63u, 0xffe7b4u, 0xd0a465u, 0xffeaccu };
-            int global = 0;
-            for (int i = 0; i < GaData.CropTotal; i++)
-            {
-                int row = i / GaData.CropColumns;
-                int col = i % GaData.CropColumns;
-                var patch = new GaWheatPatch
-                {
-                    Index = i,
-                    SinglePlane = row == 0,
-                    GlobalOffset = global,
-                    Center = GaData.CropCenter(i)
-                };
-                int nu = Mathf.RoundToInt(17f - row * 1.85f);
-                const int nv = 32;
-                for (int v = 0; v < nv; v++)
-                for (int u = 0; u < nu; u++)
-                for (int n = 0; n < 2; n++)
-                {
-                    float gu = (u + (float)rng.Next()) / nu;
-                    float gv = (v + (float)rng.Next()) / nv;
-                    float z = GaData.FieldBack + ((row + gv) / (float)GaData.CropRows) * (GaData.FieldFront - GaData.FieldBack);
-                    float left = GaData.FieldLeft(z);
-                    float x = left + ((col + gu) / (float)GaData.CropColumns) * (GaData.FieldRight - left);
-                    uint variant = palette[Mathf.FloorToInt((float)rng.Next() * palette.Length)];
-                    float region = 0.91f + Mathf.Sin(z * 0.48f + x * 0.62f) * 0.11f + (float)rng.Next() * 0.12f;
-                    bool outskirts = x - left < 0.38f || GaData.FieldRight - x < 0.35f || z - GaData.FieldBack < 0.65f;
-                    float h = (0.56f + Mathf.Pow((float)rng.Next(), 0.63f) * 0.65f) * (outskirts ? 0.79f : 1f) * (row == 0 ? 0.91f : 1f);
-                    float baseY = 0.004f - (float)rng.Next() * 0.02f;
-                    float sx = 0.68f + (float)rng.Next() * 0.55f;
-                    float sz = 0.70f + (float)rng.Next() * 0.55f;
-                    float rx = ((float)rng.Next() - 0.50f) * 0.32f;
-                    float ry = (float)rng.Next() * Mathf.PI * 2f;
-                    float rz = ((float)rng.Next() - 0.52f) * 0.38f;
-                    float shade = 0.8f + (float)rng.Next() * 0.41f + Mathf.Sin(x * 0.51f + z * 0.36f) * 0.087f;
-                    Color tint = HexColor(variant);
-                    tint.r *= shade; tint.g *= shade; tint.b *= shade;
-                    var stalkRng = new GaRandom((uint)(9000 + global));
-                    patch.Stalks.Add(new GaStalk
-                    {
-                        Base = new Vector3(x, baseY, z),
-                        Rotation = Quaternion.Euler(rx * Mathf.Rad2Deg, ry * Mathf.Rad2Deg, rz * Mathf.Rad2Deg),
-                        Scale = new Vector3(sx, h * region, sz),
-                        Tint = tint,
-                        StubbleScaleY = 0.5f + (float)stalkRng.Next() * 0.65f,
-                        StubbleYaw = (float)stalkRng.Next() * 6.28f,
-                        Harvested = restored != null && global < restored.Length && restored[global]
-                    });
-                    global++;
-                }
-                // Consume the prototype's cut-patch RNG stream so later patches line up.
-                for (int k = 0; k < 130; k++)
-                {
-                    rng.Next(); rng.Next(); rng.Next(); rng.Next();
-                }
-                field.Patches.Add(patch);
-            }
-            field.TotalStalks = global;
-            foreach (var patch in field.Patches)
-            {
-                foreach (var stalk in patch.Stalks)
-                    if (stalk.Harvested) field.HarvestedCount++;
-                field.RebuildPatch(patch);
-            }
-            return field;
-        }
-
-        private const float HalfWidth = 0.1495f;
-        private static readonly float FlexMid = Mathf.Pow(0.68f, 1.65f);
-        private static readonly float FlexTop = Mathf.Pow(1.36f, 1.65f);
-
-        private void AddWheatPlane(GaMeshBuilder builder, Matrix4x4 m, Color tint)
-        {
-            Vector3 Transform(float x, float y) => m.MultiplyPoint(new Vector3(x, y, 0f));
-            // Lower half (y 0 -> 0.68) and upper half (0.68 -> 1.36), matching the
-            // prototype's 1x2-segment plane so the bend matches.
-            builder.AddQuadFlex(
-                Transform(-HalfWidth, 0f), Transform(HalfWidth, 0f), Transform(HalfWidth, 0.68f), Transform(-HalfWidth, 0.68f),
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, FlexMid), new Vector2(0f, FlexMid), tint);
-            builder.AddQuadFlex(
-                Transform(-HalfWidth, 0.68f), Transform(HalfWidth, 0.68f), Transform(HalfWidth, 1.36f), Transform(-HalfWidth, 1.36f),
-                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-                new Vector2(0f, FlexMid), new Vector2(0f, FlexMid), new Vector2(0f, FlexTop), new Vector2(0f, FlexTop), tint);
-        }
-
-        public void RebuildPatch(GaWheatPatch patch)
-        {
-            var wheat = new GaMeshBuilder();
-            var stubble = new GaMeshBuilder();
-            var cross = Matrix4x4.Rotate(Quaternion.Euler(0f, 0.49f * Mathf.PI * Mathf.Rad2Deg, 0f));
-            foreach (var stalk in patch.Stalks)
-            {
-                if (!stalk.Harvested)
-                {
-                    var m = Matrix4x4.TRS(stalk.Base, stalk.Rotation, stalk.Scale);
-                    AddWheatPlane(wheat, m, stalk.Tint);
-                    if (!patch.SinglePlane) AddWheatPlane(wheat, m * cross, stalk.Tint);
-                }
-                else
-                {
-                    Vector3 basePoint = new Vector3(stalk.Base.x, -0.02f, stalk.Base.z);
-                    var rot = Quaternion.Euler(0f, stalk.StubbleYaw * Mathf.Rad2Deg, 0.17f * Mathf.Rad2Deg);
-                    Vector3 tip = basePoint + rot * new Vector3(0f, 0.23f * stalk.StubbleScaleY + 0.02f, 0f);
-                    stubble.AddPole(basePoint, tip, 0.021f, 0.0001f, 3, Color.white);
-                }
-            }
-
-            if (patch.WheatObject == null)
-            {
-                patch.WheatObject = GaGeo.MeshObject(parent, wheat.Build("Wheat" + patch.Index), wheatMaterial);
-                patch.StubbleObject = GaGeo.MeshObject(parent, stubble.Build("Stubble" + patch.Index), stubbleMaterial);
-                foreach (var go in new[] { patch.WheatObject, patch.StubbleObject })
-                {
-                    var rend = go.GetComponent<MeshRenderer>();
-                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    rend.receiveShadow = false;
-                }
-            }
-            else
-            {
-                ReplaceMesh(patch.WheatObject, wheat.Build("Wheat" + patch.Index));
-                ReplaceMesh(patch.StubbleObject, stubble.Build("Stubble" + patch.Index));
-            }
-            patch.StubbleObject.SetActive(HasHarvested(patch));
-        }
-
-        private static bool HasHarvested(GaWheatPatch patch)
-        {
-            foreach (var s in patch.Stalks)
-                if (s.Harvested) return true;
-            return false;
-        }
-
-        private static void ReplaceMesh(GameObject go, Mesh mesh)
-        {
-            var filter = go.GetComponent<MeshFilter>();
-            var old = filter.sharedMesh;
-            filter.sharedMesh = mesh;
-            if (old != null) UnityEngine.Object.Destroy(old);
-        }
-
-        /// <summary>Gathers one ear: hides the stalk, shows its stubble, returns the burst point.</summary>
-        public bool HarvestStalk(GaWheatPatch patch, int stalkIndex, out Vector3 burstPoint)
-        {
-            burstPoint = Vector3.zero;
-            if (stalkIndex < 0 || stalkIndex >= patch.Stalks.Count) return false;
-            var stalk = patch.Stalks[stalkIndex];
-            if (stalk.Harvested) return false;
-            stalk.Harvested = true;
-            HarvestedCount++;
-            burstPoint = AimPoint(stalk);
-            RebuildPatch(patch);
-            return true;
-        }
-
-        public static Vector3 AimPoint(GaStalk stalk)
-        {
-            return stalk.Base + Vector3.up * (0.68f * stalk.Scale.y);
-        }
-
-        public bool FindTarget(Vector3 camPos, Vector3 camDir, float maxDist, out GaWheatPatch patch, out int stalkIndex, out Vector3 stalkPoint)
-        {
-            patch = null;
-            stalkIndex = -1;
-            stalkPoint = Vector3.zero;
-            float best = float.MaxValue;
-            float cosLimit = Mathf.Cos(13f * Mathf.Deg2Rad);
-            foreach (var p in Patches)
-            {
-                float dx = p.Center.x - camPos.x;
-                float dz = p.Center.y - camPos.z;
-                if (dx * dx + dz * dz > 64f) continue;
-                for (int i = 0; i < p.Stalks.Count; i++)
-                {
-                    var stalk = p.Stalks[i];
-                    if (stalk.Harvested) continue;
-                    Vector3 aim = AimPoint(stalk);
-                    Vector3 to = aim - camPos;
-                    float dist = to.magnitude;
-                    if (dist > maxDist || dist >= best) continue;
-                    if (Vector3.Dot(to / dist, camDir) < cosLimit) continue;
-                    best = dist;
-                    patch = p;
-                    stalkIndex = i;
-                    stalkPoint = aim;
-                }
-            }
-            return patch != null;
-        }
-
-        public bool[] ExportHarvested()
-        {
-            var data = new bool[TotalStalks];
-            foreach (var patch in Patches)
-            for (int i = 0; i < patch.Stalks.Count; i++)
-                data[patch.GlobalOffset + i] = patch.Stalks[i].Harvested;
-            return data;
-        }
-
-        public void Reseed()
-        {
-            HarvestedCount = 0;
-            foreach (var patch in Patches)
-            {
-                foreach (var stalk in patch.Stalks) stalk.Harvested = false;
-                RebuildPatch(patch);
-            }
-        }
-    }
-
     public static class GaVegetation
     {
         private static Color HexColor(uint hex)
@@ -349,7 +87,7 @@ namespace OrchardShift
                     z = -35f + (float)rng.Next() * 77f;
                     if (x > -18f && x < 27f && z > -15f && z < -3.0f && rng.Next() > 0.15) continue;
                 }
-                if (GaData.CropPatchAt(x, z) >= 0) continue;
+                if (GaData.CropAt(x, z) >= 0) continue;
                 float scale = 0.38f + Mathf.Pow((float)rng.Next(), 1.5f) * 0.98f;
                 float yawDeg = (float)rng.Next() * 360f;
                 Color pcol = HexColor(palette[Mathf.FloorToInt((float)rng.Next() * palette.Length)]);
@@ -371,7 +109,7 @@ namespace OrchardShift
             var go = GaGeo.MeshObject(parent, builder.Build("Grass"), material);
             var rend = go.GetComponent<MeshRenderer>();
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            rend.receiveShadow = false;
+            rend.receiveShadows = false;
         }
 
         /// <summary>Oak trees with canopy-atlas tufts (port of makeTrees()). Returns the orchard tree group.</summary>
@@ -498,11 +236,11 @@ namespace OrchardShift
             }
 
             var orchardBarkGo = GaGeo.MeshObject(orchard.transform, orchardBark.Build("OrchardBark"), m.Bark);
-            orchardBarkGo.GetComponent<MeshRenderer>().receiveShadow = true;
+            orchardBarkGo.GetComponent<MeshRenderer>().receiveShadows = true;
             var orchardLeafGo = GaGeo.MeshObject(orchard.transform, orchardLeaves.Build("OrchardLeaves"), leafMaterial);
             FinishMesh(orchardLeafGo);
             var sharedBarkGo = GaGeo.MeshObject(parent, sharedBark.Build("TreeBark"), m.Bark);
-            sharedBarkGo.GetComponent<MeshRenderer>().receiveShadow = true;
+            sharedBarkGo.GetComponent<MeshRenderer>().receiveShadows = true;
             var sharedLeafGo = GaGeo.MeshObject(parent, sharedLeaves.Build("TreeLeaves"), leafMaterial);
             FinishMesh(sharedLeafGo);
             return orchard;

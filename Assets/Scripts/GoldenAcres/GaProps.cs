@@ -312,7 +312,7 @@ namespace OrchardShift
                 ripple.SetActive(false);
                 var rend = ripple.GetComponent<MeshRenderer>();
                 rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rend.receiveShadow = false;
+                rend.receiveShadows = false;
                 trough.Ripples.Add(ripple);
                 trough.RippleMaterials.Add(rippleMat);
             }
@@ -410,7 +410,7 @@ namespace OrchardShift
                 var go = GaGeo.MeshObject(root.transform, pair.Value.Build("Flowers"), pair.Key);
                 var rend = go.GetComponent<MeshRenderer>();
                 rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                rend.receiveShadow = true;
+                rend.receiveShadows = true;
             }
         }
 

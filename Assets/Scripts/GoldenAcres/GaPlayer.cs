@@ -35,7 +35,6 @@ namespace OrchardShift
         private float verticalVelocity;
         private bool grounded = true;
         private Vector3 lastMouse;
-        private bool mouseInit;
 
         public Vector3 Position => transform.position;
 
@@ -65,7 +64,7 @@ namespace OrchardShift
             camGo.transform.localPosition = new Vector3(0f, EyeHeight, 0f);
             Cam = camGo.AddComponent<Camera>();
             Cam.nearClipPlane = 0.16f;
-            Cam.farClipPlane = 263f;
+            Cam.farClipPlane = 2400f;
             Cam.fieldOfView = 46.4f;
             Cam.allowHDR = true;
             var cameraData = camGo.AddComponent<UniversalAdditionalCameraData>();
@@ -113,7 +112,6 @@ namespace OrchardShift
             }
             else
             {
-                mouseInit = false;
             }
 
             yaw = DampAngle(yaw, targetYaw, 40f, dt);

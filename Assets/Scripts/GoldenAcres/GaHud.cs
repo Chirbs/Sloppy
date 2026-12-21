@@ -201,7 +201,6 @@ namespace OrchardShift
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
             roundedSprites[radius] = sprite;
             return sprite;
@@ -229,7 +228,6 @@ namespace OrchardShift
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 1f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
         }
 
@@ -247,7 +245,6 @@ namespace OrchardShift
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 1f);
         }
 
@@ -265,7 +262,6 @@ namespace OrchardShift
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 1f);
         }
 
@@ -303,7 +299,6 @@ namespace OrchardShift
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return tex;
         }
 
@@ -347,7 +342,7 @@ namespace OrchardShift
             text.text = content;
             text.alignment = align;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalOverflowMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
             text.raycastTarget = false;
             return text;
         }
@@ -355,8 +350,8 @@ namespace OrchardShift
         private Image MakeIcon(Transform parent, GaIcon icon, float size, Color color)
         {
             var img = MakeImage(parent, icons[(int)icon], color);
-            img.transform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
-            img.transform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
+            img.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, size);
+            img.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, size);
             var le = img.gameObject.AddComponent<LayoutElement>();
             le.preferredWidth = size;
             le.preferredHeight = size;
@@ -568,8 +563,8 @@ namespace OrchardShift
 
             // Layout groups stack children by their preferred heights; force height
             // control everywhere so text blocks can never collapse to zero height.
-            foreach (var group in GetComponentsInChildren<LayoutGroup>(true))
-                group.childControlHeight = true;
+            foreach (var hlgEach in GetComponentsInChildren<HorizontalLayoutGroup>(true)) hlgEach.childControlHeight = true;
+            foreach (var vlgEach in GetComponentsInChildren<VerticalLayoutGroup>(true)) vlgEach.childControlHeight = true;
 
             // Intro fade.
             var fade = MakeImage(transform, RoundedSprite(1), new Color(0.05f, 0.05f, 0.04f, 1f), false);
@@ -598,8 +593,8 @@ namespace OrchardShift
             hlg.childAlignment = TextAnchor.UpperLeft;
 
             var mark = MakeImage(root, goldSprite12, Color.white);
-            mark.transform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 49f);
-            mark.transform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 49f);
+            mark.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 49f);
+            mark.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 49f);
             var mle = mark.gameObject.AddComponent<LayoutElement>();
             mle.preferredWidth = 49f;
             mle.preferredHeight = 49f;
@@ -666,7 +661,7 @@ namespace OrchardShift
                 le.preferredWidth = 56f;
                 le.minWidth = 56f;
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
-                t.verticalOverflow = VerticalOverflowMode.Overflow;
+                t.verticalOverflow = VerticalWrapMode.Overflow;
             }
 
             var ruler = MakeRect(rt, "Ruler");
@@ -747,7 +742,7 @@ namespace OrchardShift
             var pBg = MakeImage(pill, RoundedSprite(9), GlassCol);
             Stretch(pBg.rectTransform, 1f);
             var row = MakeRect(pill, "Row");
-            Stretch(row.rectTransform, 1f);
+            Stretch(row, 1f);
             var rhlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             rhlg.padding = new RectOffset(13, 13, 0, 0);
             rhlg.spacing = 11f;
@@ -979,7 +974,7 @@ namespace OrchardShift
             var hBg = MakeImage(hint, RoundedSprite(5), new Color(0x27 / 255f, 0x21 / 255f, 0x19 / 255f, 0.62f));
             Stretch(hBg.rectTransform, 1f);
             var hintRow = MakeRect(hint, "Row");
-            Stretch(hintRow.rectTransform, 0f);
+            Stretch(hintRow, 0f);
             var hhlg = hintRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             hhlg.padding = new RectOffset(11, 11, 0, 0);
             hhlg.spacing = 6f;
@@ -991,7 +986,7 @@ namespace OrchardShift
             MakeIcon(hintRow, GaIcon.Pointer, 13f, Gold);
             hintText = MakeText(hintRow, dm, 11, new Color(1f, 0xf3 / 255f, 0xdb / 255f), "Walk the farm");
             hintText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            hintText.verticalOverflow = VerticalOverflowMode.Overflow;
+            hintText.verticalOverflow = VerticalWrapMode.Overflow;
             var htFit = hintText.gameObject.AddComponent<ContentSizeFitter>();
             htFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             htFit.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -1009,7 +1004,7 @@ namespace OrchardShift
             var dBg = MakeImage(dock, RoundedSprite(12), GlassCol);
             Stretch(dBg.rectTransform, 1f);
             var dockRow = MakeRect(dock, "Row");
-            Stretch(dockRow.rectTransform, 0f);
+            Stretch(dockRow, 0f);
             var dhlg = dockRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             dhlg.padding = new RectOffset(5, 5, 5, 5);
             dhlg.spacing = 3f;
@@ -1231,7 +1226,7 @@ namespace OrchardShift
             accBtn.transition = Button.Transition.None;
             accBtn.targetGraphic = accBg;
             var accRow = MakeRect(accent, "Row");
-            Stretch(accRow.rectTransform, 0f);
+            Stretch(accRow, 0f);
             var accHlg = accRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             accHlg.padding = new RectOffset(12, 12, 0, 0);
             accHlg.spacing = 8f;
@@ -1368,7 +1363,7 @@ namespace OrchardShift
             var bg = MakeImage(rt, RoundedSprite(8), GlassCol);
             Stretch(bg.rectTransform, 1f);
             var row = MakeRect(rt, "Row");
-            Stretch(row.rectTransform, 0f);
+            Stretch(row, 0f);
             var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.padding = new RectOffset(13, 13, 9, 9);
             hlg.spacing = 9f;
@@ -1412,7 +1407,7 @@ namespace OrchardShift
             var bg = MakeImage(rt, RoundedSprite(9), GlassCol);
             Stretch(bg.rectTransform, 1f);
             var row = MakeRect(rt, "Row");
-            Stretch(row.rectTransform, 0f);
+            Stretch(row, 0f);
             var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.padding = new RectOffset(16, 16, 0, 0);
             hlg.spacing = 9f;
@@ -1443,7 +1438,7 @@ namespace OrchardShift
             var lBg = MakeImage(label, RoundedSprite(8), GlassCol);
             Stretch(lBg.rectTransform, 1f);
             var lRow = MakeRect(label, "Row");
-            Stretch(lRow.rectTransform, 0f);
+            Stretch(lRow, 0f);
             var lhlg = lRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             lhlg.padding = new RectOffset(14, 14, 0, 0);
             lhlg.spacing = 9f;
@@ -1467,7 +1462,7 @@ namespace OrchardShift
             var aBg = MakeImage(actions, RoundedSprite(10), GlassCol);
             Stretch(aBg.rectTransform, 1f);
             var aRow = MakeRect(actions, "Row");
-            Stretch(aRow.rectTransform, 0f);
+            Stretch(aRow, 0f);
             var ahlg = aRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             ahlg.padding = new RectOffset(5, 5, 5, 5);
             ahlg.spacing = 5f;
@@ -1488,7 +1483,7 @@ namespace OrchardShift
             capBtn.transition = Button.Transition.None;
             capBtn.targetGraphic = capBg;
             var capRow = MakeRect(capture, "Row");
-            Stretch(capRow.rectTransform, 0f);
+            Stretch(capRow, 0f);
             var capHlg = capRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             capHlg.padding = new RectOffset(12, 12, 0, 0);
             capHlg.spacing = 8f;
@@ -1522,7 +1517,7 @@ namespace OrchardShift
             var dimBtn = dimmer.AddComponent<Button>();
             dimBtn.transition = Button.Transition.None;
             dimBtn.targetGraphic = dimImg;
-            dimBtn.onClick.AddListener(CloseDialogs);
+            dimBtn.onClick.AddListener(CloseDialogsAction);
             dimmer.SetActive(false);
 
             mapDialog = BuildMapDialog(parent);
@@ -1604,7 +1599,7 @@ namespace OrchardShift
         {
             var dialog = DialogShell(parent, out var content, 650f);
             dialog.name = "MapDialog";
-            DialogHeader(content, "GOLDEN ACRES", "Farm map", "Choose a landmark to travel there.", CloseDialogs);
+            DialogHeader(content, "GOLDEN ACRES", "Farm map", "Choose a landmark to travel there.", CloseDialogsAction);
             AddSpacer(content, 18f);
 
             var body = MakeRect(content, "Body");
@@ -1752,7 +1747,6 @@ namespace OrchardShift
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.SetPixels32(pixels);
             tex.Apply(false, false);
-            tex.colorSpace = TextureColorSpace.sRGB;
             return tex;
         }
 
@@ -1792,7 +1786,7 @@ namespace OrchardShift
         {
             var dialog = DialogShell(parent, out var content, 405f);
             dialog.name = "HelpDialog";
-            DialogHeader(content, "FIELD GUIDE", "Farm controls", "Take your time and look around the valley.", CloseDialogs);
+            DialogHeader(content, "FIELD GUIDE", "Farm controls", "Take your time and look around the valley.", CloseDialogsAction);
             AddSpacer(content, 17f);
 
             HelpRow(content, GaIcon.Move, "Move around the farm", "W A S D");
@@ -2051,6 +2045,19 @@ namespace OrchardShift
         private int progressGoal = 120;
         private bool progressComplete;
 
+        /// <summary>Groups thousands with spaces, like Intl.NumberFormat('ru-RU').</summary>
+        private static string FormatNumber(int value)
+        {
+            string digits = value.ToString();
+            var sb = new System.Text.StringBuilder(digits.Length + digits.Length / 3);
+            for (int i = 0; i < digits.Length; i++)
+            {
+                if (i > 0 && (digits.Length - i) % 3 == 0) sb.Append(' ');
+                sb.Append(digits[i]);
+            }
+            return sb.ToString();
+        }
+
         public void SetProgress(int collected, int goal, bool complete)
         {
             progressCollected = collected;
@@ -2062,7 +2069,7 @@ namespace OrchardShift
         private void UpdateProgressVisual()
         {
             if (objectiveCount != null)
-                objectiveCount.text = progressCollected + " / " + progressGoal;
+                objectiveCount.text = FormatNumber(progressCollected) + " / " + FormatNumber(progressGoal);
             if (progressFill != null)
             {
                 float f = Mathf.Clamp01(progressCollected / (float)progressGoal);
@@ -2249,6 +2256,12 @@ namespace OrchardShift
             if (helpDialog == null) return;
             helpDialog.SetActive(true);
             if (dimmer != null) dimmer.SetActive(true);
+        }
+
+        /// <summary>Void-returning wrapper for button listeners (UnityAction).</summary>
+        public void CloseDialogsAction()
+        {
+            CloseDialogs();
         }
 
         public bool CloseDialogs()

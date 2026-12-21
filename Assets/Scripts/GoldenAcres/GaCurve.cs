@@ -68,9 +68,9 @@ namespace OrchardShift
             }
 
             // Centripetal (alpha = 0.25) Barry-Goldman formulation, as in three.js.
-            float dt0 = p0.DistanceTo(p1);
-            float dt1 = p1.DistanceTo(p2);
-            float dt2 = p2.DistanceTo(p3);
+            float dt0 = Vector3.Distance(p0, p1);
+            float dt1 = Vector3.Distance(p1, p2);
+            float dt2 = Vector3.Distance(p2, p3);
             if (dt1 < 1e-4f) dt1 = 1e-4f;
             if (dt0 < 1e-4f) dt0 = 1e-4f;
             if (dt2 < 1e-4f) dt2 = 1e-4f;
@@ -102,7 +102,7 @@ namespace OrchardShift
             for (int i = 1; i <= divisions; i++)
             {
                 Vector3 point = GetPoint(i / (float)divisions);
-                totalLength += previous.DistanceTo(point);
+                totalLength += Vector3.Distance(previous, point);
                 lengths[i] = totalLength;
                 previous = point;
             }
