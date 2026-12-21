@@ -147,6 +147,14 @@ namespace OrchardShift
         private int pullTile = -1;
         private bool fieldTraveling;
         private GameObject handRoot;
+        private Transform[] fingerBases;
+        private Transform[] fingerTips;
+        private Transform thumbBase;
+        private Transform thumbTip;
+        private float handCurl = 0.25f;
+        private float grainCredit;
+        private bool hintedFirstTile;
+        private bool hintedAffordable;
         private float lastRustleAt = -10f;
         private string lastHint = "";
         private string lastPrompt = "";
@@ -196,6 +204,24 @@ namespace OrchardShift
             field.OnEarPulled = point =>
             {
                 StrawBurstAt(point, 7);
+                grainCredit += 1f + 0.5f * tiers[3];
+                int whole = Mathf.FloorToInt(grainCredit);
+                if (whole > 0)
+                {
+                    grain += whole;
+                    grainCredit -= whole;
+                }
+                if (time - lastGrainSaveAt > 1.5f)
+                {
+                    lastGrainSaveAt = time;
+                    SaveHarvested();
+                    SaveGrain();
+                }
+                if (!hintedAffordable && grain >= 150)
+                {
+                    hintedAffordable = true;
+                    Notify("Enough grain for Swift Boots!", "Spend grain at the Tool Shed workbench.", true);
+                }
                 UpdateProgress();
             };
             field.OnTileComplete = tile => OnTileHarvested(tile);
@@ -607,7 +633,11 @@ namespace OrchardShift
 
         private string DefaultHint()
         {
-            return harvestMode ? "Aim at a ripe ear and press E to harvest" : "Walk up to a landmark and press E";
+            if (field != null && field.HarvestedEars == 0)
+                return "Aim at golden wheat up close and hold E to pull ears by hand";
+            return harvestMode
+                ? "Hold E beside ripe wheat to pull ears one by one"
+                : "WASD walk - Mouse look - E interact - follow a marker";
         }
 
         private void SetHintText(string text)
@@ -909,12 +939,19 @@ namespace OrchardShift
 
         private void StartPullTile(int tile)
         {
-            field.TryStartPull(tile, player.Cam.transform.position);
+            Vector3 grip = handRoot != null
+                ? handRoot.transform.TransformPoint(new Vector3(0f, -0.01f, -0.17f))
+                : player.Cam.transform.position;
+            field.TryStartPull(tile, grip);
         }
 
         private void OnTileHarvested(int tile)
         {
-            grain += Mathf.RoundToInt(GaData.StalksPerTile * (1f + 0.5f * tiers[3]));
+            if (!hintedFirstTile)
+            {
+                hintedFirstTile = true;
+                Notify("First patch harvested!", "Every ear earns grain - spend it at the Tool Shed workbench.", true);
+            }
             if (time - lastGrainSaveAt > 1.5f)
             {
                 lastGrainSaveAt = time;
@@ -1002,10 +1039,6 @@ namespace OrchardShift
         private static readonly Quaternion HandRestRot = Quaternion.Euler(15f, -14f, 6f);
         private static readonly Vector3 HandReachPos = new Vector3(0.14f, -0.20f, -0.92f);
         private static readonly Quaternion HandReachRot = Quaternion.Euler(34f, -5f, 0f);
-        private static readonly Vector3 HandGrabPos = new Vector3(0.13f, -0.25f, -0.95f);
-        private static readonly Quaternion HandGrabRot = Quaternion.Euler(42f, -4f, -4f);
-        private static readonly Vector3 HandPullPos = new Vector3(0.27f, -0.42f, -0.58f);
-        private static readonly Quaternion HandPullRot = Quaternion.Euler(58f, -10f, -12f);
 
         private void BuildHand(Transform camTransform)
         {
@@ -1018,28 +1051,73 @@ namespace OrchardShift
             var cuffMat = GaStructures.PlainLit("#57653d");
             var skinMat = GaStructures.PlainLit("#c98d5f");
 
-            var arm = MakeHandPart(PrimitiveType.Cylinder, sleeveMat, new Vector3(0.13f, -0.13f, 0.17f),
+            var arm = MakeHandPart(handRoot.transform, PrimitiveType.Cylinder, sleeveMat, new Vector3(0.13f, -0.13f, 0.17f),
                 Quaternion.Euler(58f, 0f, -24f), new Vector3(0.10f, 0.44f, 0.10f));
             arm.name = "Forearm";
-            var cuff = MakeHandPart(PrimitiveType.Cylinder, cuffMat, new Vector3(0.055f, -0.055f, 0.075f),
+            var cuff = MakeHandPart(handRoot.transform, PrimitiveType.Cylinder, cuffMat, new Vector3(0.055f, -0.055f, 0.075f),
                 Quaternion.Euler(58f, 0f, -24f), new Vector3(0.115f, 0.075f, 0.115f));
             cuff.name = "Cuff";
-            var palm = MakeHandPart(PrimitiveType.Sphere, skinMat, new Vector3(0f, 0f, -0.02f),
+            var palm = MakeHandPart(handRoot.transform, PrimitiveType.Sphere, skinMat, new Vector3(0f, 0f, -0.02f),
                 Quaternion.identity, new Vector3(0.16f, 0.062f, 0.20f));
             palm.name = "Palm";
-            var fingers = MakeHandPart(PrimitiveType.Cube, skinMat, new Vector3(0f, -0.014f, -0.115f),
-                Quaternion.Euler(16f, 0f, 0f), new Vector3(0.072f, 0.020f, 0.058f));
-            fingers.name = "Fingers";
-            var thumb = MakeHandPart(PrimitiveType.Cube, skinMat, new Vector3(-0.046f, -0.006f, -0.065f),
-                Quaternion.Euler(8f, 32f, 0f), new Vector3(0.020f, 0.018f, 0.048f));
-            thumb.name = "Thumb";
+
+            // Articulated fingers: knuckle pivot -> proximal segment -> joint
+            // pivot -> distal segment + rounded fingertip. Curling the pivots
+            // closes the hand around a single ear.
+            fingerBases = new Transform[4];
+            fingerTips = new Transform[4];
+            float[] fx = { -0.051f, -0.017f, 0.017f, 0.049f };
+            float[] fl = { 0.105f, 0.122f, 0.112f, 0.086f };
+            for (int i = 0; i < 4; i++)
+            {
+                var basePivot = new GameObject("Finger" + i);
+                basePivot.transform.SetParent(handRoot.transform, false);
+                basePivot.transform.localPosition = new Vector3(fx[i], -0.006f, -0.115f);
+                float l1 = fl[i] * 0.52f;
+                float l2 = fl[i] * 0.46f;
+                var prox = MakeHandPart(basePivot.transform, PrimitiveType.Cylinder, skinMat,
+                    new Vector3(0f, 0f, -l1 * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.023f, l1, 0.023f));
+                prox.name = "Proximal";
+                var tipPivot = new GameObject("Joint" + i);
+                tipPivot.transform.SetParent(basePivot.transform, false);
+                tipPivot.transform.localPosition = new Vector3(0f, 0f, -l1);
+                var dist = MakeHandPart(tipPivot.transform, PrimitiveType.Cylinder, skinMat,
+                    new Vector3(0f, 0f, -l2 * 0.5f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.020f, l2, 0.020f));
+                dist.name = "Distal";
+                var tipBall = MakeHandPart(tipPivot.transform, PrimitiveType.Sphere, skinMat,
+                    new Vector3(0f, 0f, -l2), Quaternion.identity, new Vector3(0.020f, 0.020f, 0.020f));
+                tipBall.name = "Fingertip";
+                fingerBases[i] = basePivot.transform;
+                fingerTips[i] = tipPivot.transform;
+            }
+
+            // Thumb on the left side of the palm, two segments.
+            var thumbPivot = new GameObject("Thumb");
+            thumbPivot.transform.SetParent(handRoot.transform, false);
+            thumbPivot.transform.localPosition = new Vector3(-0.058f, -0.004f, -0.05f);
+            var t1 = MakeHandPart(thumbPivot.transform, PrimitiveType.Cylinder, skinMat,
+                new Vector3(0f, 0f, -0.0275f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.027f, 0.055f, 0.027f));
+            t1.name = "ThumbProximal";
+            var thumbJoint = new GameObject("ThumbJoint");
+            thumbJoint.transform.SetParent(thumbPivot.transform, false);
+            thumbJoint.transform.localPosition = new Vector3(0f, 0f, -0.055f);
+            var t2 = MakeHandPart(thumbJoint.transform, PrimitiveType.Cylinder, skinMat,
+                new Vector3(0f, 0f, -0.021f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.023f, 0.042f, 0.023f));
+            t2.name = "ThumbDistal";
+            var thumbBall = MakeHandPart(thumbJoint.transform, PrimitiveType.Sphere, skinMat,
+                new Vector3(0f, 0f, -0.042f), Quaternion.identity, new Vector3(0.023f, 0.023f, 0.023f));
+            thumbBall.name = "ThumbTip";
+            thumbBase = thumbPivot.transform;
+            thumbTip = thumbJoint.transform;
+
+            SetHandCurl(handCurl);
             handRoot.SetActive(false);
         }
 
-        private GameObject MakeHandPart(PrimitiveType type, Material material, Vector3 localPos, Quaternion localRot, Vector3 localScale)
+        private GameObject MakeHandPart(Transform parent, PrimitiveType type, Material material, Vector3 localPos, Quaternion localRot, Vector3 localScale)
         {
             var part = GameObject.CreatePrimitive(type);
-            part.transform.SetParent(handRoot.transform, false);
+            part.transform.SetParent(parent, false);
             part.transform.localPosition = localPos;
             part.transform.localRotation = localRot;
             part.transform.localScale = localScale;
@@ -1052,54 +1130,70 @@ namespace OrchardShift
             return part;
         }
 
+        /// <summary>Curls the fingers/thumb (0 = open, 1 = closed around an ear).</summary>
+        private void SetHandCurl(float curl)
+        {
+            if (fingerBases != null)
+            {
+                for (int i = 0; i < fingerBases.Length; i++)
+                {
+                    float splay = (1.5f - i) * 4f;
+                    fingerBases[i].localRotation = Quaternion.Euler(-(8f + 62f * curl), splay, 0f);
+                    fingerTips[i].localRotation = Quaternion.Euler(-(12f + 78f * curl), 0f, 0f);
+                }
+            }
+            if (thumbBase != null)
+            {
+                thumbBase.localRotation = Quaternion.Euler(-(10f + 48f * curl), 38f - 16f * curl, 10f);
+                thumbTip.localRotation = Quaternion.Euler(-(8f + 55f * curl), 0f, 0f);
+            }
+        }
+
         private void UpdateHand(float dt, bool showHand)
         {
             if (handRoot == null) return;
             handRoot.SetActive(showHand);
             if (!showHand) return;
+            var camTr = player.Cam.transform;
             Vector3 targetPos;
             Quaternion targetRot;
             float lambda;
+            float curlTarget;
             if (field != null && field.IsPulling)
             {
-                float p = field.PullProgress01;
-                if (p < 0.4f)
-                {
-                    float k = Smooth01(p / 0.4f);
-                    targetPos = Vector3.Lerp(HandRestPos, HandReachPos, k);
-                    targetRot = Quaternion.Slerp(HandRestRot, HandReachRot, k);
-                }
-                else if (p < 0.55f)
-                {
-                    float k = Smooth01((p - 0.4f) / 0.15f);
-                    targetPos = Vector3.Lerp(HandReachPos, HandGrabPos, k);
-                    targetRot = Quaternion.Slerp(HandReachRot, HandGrabRot, k);
-                }
-                else if (p < 0.9f)
-                {
-                    float k = Smooth01((p - 0.55f) / 0.35f);
-                    targetPos = Vector3.Lerp(HandGrabPos, HandPullPos, k);
-                    targetRot = Quaternion.Slerp(HandGrabRot, HandPullRot, k);
-                }
-                else
-                {
-                    float k = Smooth01((p - 0.9f) / 0.1f);
-                    targetPos = Vector3.Lerp(HandPullPos, HandReachPos, k);
-                    targetRot = Quaternion.Slerp(HandPullRot, HandReachRot, k);
-                }
-                lambda = 20f;
+                // Put the wrist behind the grip point so the fingers wrap the
+                // exact ear the field is pulling; the ear vertex animation
+                // follows the same grip point, so hand and ear move together.
+                Vector3 grip = field.PullGripPoint;
+                Vector3 away = camTr.position - grip;
+                if (away.sqrMagnitude < 1e-6f) away = -camTr.forward;
+                away.Normalize();
+                Vector3 wrist = grip + away * 0.16f + Vector3.up * 0.05f;
+                Quaternion worldRot = Quaternion.LookRotation(away, camTr.up);
+                targetPos = camTr.InverseTransformPoint(wrist);
+                targetRot = Quaternion.Inverse(camTr.rotation) * worldRot;
+                lambda = 26f;
+                curlTarget = 0.12f + 0.88f * field.PullGrab01;
             }
             else
             {
-                targetPos = HandRestPos;
-                targetRot = HandRestRot;
-                lambda = 6f;
+                bool aiming = pullTile >= 0;
+                targetPos = aiming
+                    ? Vector3.Lerp(HandRestPos, HandReachPos, 0.6f)
+                    : HandRestPos;
+                targetRot = aiming
+                    ? Quaternion.Slerp(HandRestRot, HandReachRot, 0.6f)
+                    : HandRestRot;
+                lambda = 7f;
+                curlTarget = aiming ? 0.45f : 0.25f;
             }
             float bob = Mathf.Sin(time * 1.7f) * 0.004f;
             var tr = handRoot.transform;
             float a = 1f - Mathf.Exp(-lambda * dt);
             tr.localPosition = Vector3.Lerp(tr.localPosition, targetPos + new Vector3(0f, bob, 0f), a);
             tr.localRotation = Quaternion.Slerp(tr.localRotation, targetRot, a);
+            handCurl = Damp(handCurl, curlTarget, lambda, dt);
+            SetHandCurl(handCurl);
         }
 
         private static float Smooth01(float x)
@@ -1190,8 +1284,7 @@ namespace OrchardShift
             if (field != null)
             {
                 float armMul = 1f + 0.35f * tiers[1];
-                field.PullDurationSeconds = 0.55f / armMul;
-                field.PullStaggerSeconds = 0.045f / armMul;
+                field.PullDurationSeconds = 0.7f / armMul;
                 field.PullReachMeters = 3.4f + 0.7f * tiers[2];
                 field.PullFallbackMeters = 2.2f + 0.6f * tiers[2];
             }
@@ -1755,16 +1848,25 @@ namespace OrchardShift
 
             if (hasStalk)
             {
-                SetPromptText("Hold E — pull ears");
-                SetHintText("Click or hold E to pull this patch out by hand");
+                SetPromptText("Hold E — pull one ear");
+                SetHintText("Keep holding E to strip this patch ear by ear");
             }
             else if (hovered.HasValue)
             {
                 var id = hovered.Value;
                 SetPromptText("E — " + ActionLabel(id));
-                SetHintText(id == GaLandmark.Wheat
-                    ? "Aim at a ripe patch, then press E to pull it by hand"
-                    : "Press E to inspect " + GaData.Info(id).Name);
+                string hint;
+                if (id == GaLandmark.Wheat)
+                    hint = "Aim down at the wheat heads and hold E";
+                else if (id == GaLandmark.Shed)
+                    hint = "Workbench: spend grain on upgrades, tractor & combine";
+                else if (id == GaLandmark.Tractor && !tractorOwned)
+                    hint = "Tractor: " + FormatNum(TractorPrice) + " grain at the Tool Shed workbench";
+                else if (id == GaLandmark.Combine && !combineOwned)
+                    hint = "Combine: " + FormatNum(CombinePrice) + " grain at the Tool Shed workbench";
+                else
+                    hint = "Press E to inspect " + GaData.Info(id).Name;
+                SetHintText(hint);
             }
             else
             {
@@ -1804,11 +1906,15 @@ namespace OrchardShift
         {
             var cam = player.Cam;
             var ahead = player.Forward3D;
+            // Collect candidates first, then declutter: the nearest label wins
+            // and any label that would overlap a nearer one is hidden.
+            var candidates = new List<(GaLandmark Id, Vector2 Local, float Dist)>();
+            var hidden = new List<GaLandmark>();
             foreach (var id in GaData.Markers)
             {
                 if (!markerPoints.TryGetValue(id, out var point))
                 {
-                    hud.SetMarker(id, Vector2.zero, false);
+                    hidden.Add(id);
                     continue;
                 }
                 var to = point - cam.transform.position;
@@ -1821,15 +1927,39 @@ namespace OrchardShift
                                y > 65f && y < Screen.height - 105f;
                 if (!visible)
                 {
-                    hud.SetMarker(id, Vector2.zero, false);
+                    hidden.Add(id);
                     continue;
                 }
                 if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
                         canvasRect, new Vector2(x, y), null, out var local))
                 {
-                    hud.SetMarker(id, local, true);
+                    candidates.Add((id, local, to.magnitude));
                 }
+                else hidden.Add(id);
             }
+            candidates.Sort((a, b) => a.Dist.CompareTo(b.Dist));
+            var placed = new List<Vector2>();
+            foreach (var cand in candidates)
+            {
+                bool overlaps = false;
+                for (int i = 0; i < placed.Count; i++)
+                {
+                    if (Mathf.Abs(cand.Local.x - placed[i].x) < 150f &&
+                        Mathf.Abs(cand.Local.y - placed[i].y) < 40f)
+                    {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (overlaps)
+                {
+                    hidden.Add(cand.Id);
+                    continue;
+                }
+                placed.Add(cand.Local);
+                hud.SetMarker(cand.Id, cand.Local, true);
+            }
+            foreach (var id in hidden) hud.SetMarker(id, Vector2.zero, false);
         }
 
         // ---------- Main loop ----------

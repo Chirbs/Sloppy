@@ -366,7 +366,7 @@ namespace OrchardShift
             text.text = content;
             text.alignment = align;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
             text.raycastTarget = false;
             return text;
         }
@@ -611,7 +611,7 @@ namespace OrchardShift
             var hlg = root.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 13f;
             hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
+            hlg.childControlHeight = true;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
             hlg.childAlignment = TextAnchor.UpperLeft;
@@ -636,16 +636,22 @@ namespace OrchardShift
             vle.minWidth = 220f;
             var vlg = textCol.gameObject.AddComponent<VerticalLayoutGroup>();
             vlg.spacing = 1f;
-            vlg.childControlWidth = false;
-            vlg.childControlHeight = false;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
             vlg.childForceExpandWidth = false;
             vlg.childForceExpandHeight = false;
             var title = MakeText(textCol, serif, 31, Ink, "Golden Acres");
             title.lineSpacing = 1.06f;
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tle = title.gameObject.AddComponent<LayoutElement>();
+            tle.preferredHeight = 37f;
+            tle.minHeight = 37f;
             AddShadow(title, 0.45f);
             var sub = MakeText(textCol, dm, 9, new Color(1f, 0xf0 / 255f, 0xd0 / 255f), "INTERACTIVE FARM");
             sub.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var sle = sub.gameObject.AddComponent<LayoutElement>();
+            sle.preferredHeight = 12f;
+            sle.minHeight = 12f;
             AddShadow(sub, 0.45f);
         }
 
@@ -822,11 +828,12 @@ namespace OrchardShift
             objectiveTitle = MakeText(content, serif, 23, Ink, "Harvest the wheat");
             objectiveTitle.lineSpacing = 1.11f;
             var tsp = objectiveTitle.gameObject.AddComponent<LayoutElement>();
-            tsp.preferredHeight = 27f;
+            tsp.preferredHeight = 30f;
+            tsp.minHeight = 30f;
             // Top margin via spacer.
             AddSpacer(content, 10f);
 
-            objectiveCopy = MakeText(content, dm, 12, Muted, "Walk the rows and gather ripe ears one by one.");
+            objectiveCopy = MakeText(content, dm, 12, Muted, "Aim at golden heads, hold E, and pull them out one by one.");
             objectiveCopy.lineSpacing = 1.43f;
             AddSpacer(content, 7f);
 
@@ -932,7 +939,7 @@ namespace OrchardShift
 
             GuideRow(content, GaIcon.Move, "WASD to walk");
             GuideRow(content, GaIcon.Mouse, "Mouse to look");
-            GuideRow(content, GaIcon.Pointer, "E to interact");
+            GuideRow(content, GaIcon.Pointer, "Hold E to harvest");
 
             // Compact variant (small screens): just a help button.
             controlGuideCompact = new GameObject("ControlGuideCompact", typeof(RectTransform));
@@ -988,8 +995,8 @@ namespace OrchardShift
             // Hint pill.
             var hint = MakeRect(root, "DockHint");
             var hle = hint.gameObject.AddComponent<LayoutElement>();
-            hle.preferredHeight = 26f;
-            hle.minHeight = 26f;
+            hle.preferredHeight = 30f;
+            hle.minHeight = 30f;
             var hFit = hint.gameObject.AddComponent<ContentSizeFitter>();
             hFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             hFit.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -1010,7 +1017,7 @@ namespace OrchardShift
             MakeIcon(hintRow, GaIcon.Pointer, 13f, Gold);
             hintText = MakeText(hintRow, dm, 11, new Color(1f, 0xf3 / 255f, 0xdb / 255f), "Walk the farm");
             hintText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            hintText.verticalOverflow = VerticalWrapMode.Overflow;
+            hintText.verticalOverflow = VerticalWrapMode.Truncate;
             var htFit = hintText.gameObject.AddComponent<ContentSizeFitter>();
             htFit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             htFit.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -1223,6 +1230,9 @@ namespace OrchardShift
             AddSpacer(content, 10f);
             detailTitle = MakeText(content, serif, 27, Ink, "Landmark");
             detailTitle.lineSpacing = 1.11f;
+            var dtLe = detailTitle.gameObject.AddComponent<LayoutElement>();
+            dtLe.preferredHeight = 34f;
+            dtLe.minHeight = 34f;
             AddSpacer(content, 7f);
             detailCopy = MakeText(content, dm, 12, Muted, "");
             detailCopy.lineSpacing = 1.52f;
@@ -1364,6 +1374,7 @@ namespace OrchardShift
             var pBg = MakeImage(prt, RoundedSprite(6), new Color(0x27 / 255f, 0x21 / 255f, 0x19 / 255f, 0.78f));
             Stretch(pBg.rectTransform, 1f);
             promptText = MakeText(prt, dm, 12, Ink, "", TextAnchor.MiddleCenter);
+            promptText.horizontalOverflow = HorizontalWrapMode.Overflow;
             Stretch(promptText.rectTransform, 0f);
             promptRoot.SetActive(false);
         }
@@ -1403,7 +1414,7 @@ namespace OrchardShift
             var vle = col.gameObject.AddComponent<VerticalLayoutGroup>();
             vle.spacing = 2f;
             vle.childControlWidth = false;
-            vle.childControlHeight = false;
+            vle.childControlHeight = true;
             vle.childForceExpandWidth = false;
             vle.childForceExpandHeight = false;
             var cFit = col.gameObject.AddComponent<ContentSizeFitter>();
@@ -1411,8 +1422,14 @@ namespace OrchardShift
             cFit.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
             toastMessage = MakeText(col, dm, 12, Ink, "");
             toastMessage.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tmLe = toastMessage.gameObject.AddComponent<LayoutElement>();
+            tmLe.preferredHeight = 16f;
+            tmLe.minHeight = 16f;
             toastDetail = MakeText(col, dm, 11, Muted, "");
             toastDetail.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var tdLe = toastDetail.gameObject.AddComponent<LayoutElement>();
+            tdLe.preferredHeight = 15f;
+            tdLe.minHeight = 15f;
             toastRoot.SetActive(false);
         }
 
@@ -1582,7 +1599,8 @@ namespace OrchardShift
         {
             var head = MakeRect(content, "Head");
             var hle = head.gameObject.AddComponent<LayoutElement>();
-            hle.preferredHeight = 64f;
+            hle.preferredHeight = 96f;
+            hle.minHeight = 96f;
             var hhlg = head.gameObject.AddComponent<HorizontalLayoutGroup>();
             hhlg.childAlignment = TextAnchor.UpperLeft;
             hhlg.childControlWidth = false;
@@ -1597,18 +1615,24 @@ namespace OrchardShift
             tle.minWidth = 10f;
             var tvlg = textCol.gameObject.AddComponent<VerticalLayoutGroup>();
             tvlg.spacing = 2f;
-            tvlg.childControlWidth = false;
-            tvlg.childControlHeight = false;
+            tvlg.childControlWidth = true;
+            tvlg.childControlHeight = true;
             tvlg.childForceExpandWidth = false;
             tvlg.childForceExpandHeight = false;
             Eyebrow(textCol, kicker);
             var titleText = MakeText(textCol, serif, 34, Ink, title);
             titleText.lineSpacing = 1.11f;
             titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var titleLe = titleText.gameObject.AddComponent<LayoutElement>();
+            titleLe.preferredHeight = 40f;
+            titleLe.minHeight = 40f;
             if (!string.IsNullOrEmpty(description))
             {
                 var desc = MakeText(textCol, dm, 13, Muted, description);
                 desc.lineSpacing = 1.4f;
+                var descLe = desc.gameObject.AddComponent<LayoutElement>();
+                descLe.minHeight = 18f;
+                descLe.flexibleHeight = 1f;
             }
             var tFit = textCol.gameObject.AddComponent<ContentSizeFitter>();
             tFit.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
@@ -1817,6 +1841,8 @@ namespace OrchardShift
             HelpRow(content, GaIcon.Move, "Move around the farm", "W A S D");
             HelpRow(content, GaIcon.Mouse, "Look around", "Mouse");
             HelpRow(content, GaIcon.Pointer, "Interact with landmarks", "E / Click");
+            HelpRow(content, GaIcon.Wheat, "Pull wheat ears one by one", "Hold E");
+            HelpRow(content, GaIcon.Target, "Tool Shed workbench - upgrades and vehicles", "E at the shed");
             HelpRow(content, GaIcon.Wheat, "Gather wheat ears", "Aim + E");
             HelpRow(content, GaIcon.Compass, "Sprint", "Shift");
             HelpRow(content, GaIcon.ArrowUpRight, "Jump", "Space");
@@ -1883,36 +1909,40 @@ namespace OrchardShift
         {
             var row = MakeRect(parent, "ShopRow");
             var le = row.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 52f;
-            le.minHeight = 52f;
+            le.preferredHeight = 58f;
+            le.minHeight = 58f;
             var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
             hlg.spacing = 10f;
             hlg.childAlignment = TextAnchor.MiddleLeft;
             hlg.childControlWidth = false;
-            hlg.childControlHeight = false;
+            hlg.childControlHeight = true;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
             MakeIcon(row, icon, 24f, Gold);
 
             var col = MakeRect(row, "Col");
             var cle = col.gameObject.AddComponent<LayoutElement>();
-            cle.preferredWidth = 200f;
+            cle.preferredWidth = 210f;
+            cle.minWidth = 0f;
+            cle.flexibleWidth = 1f;
             var vlg = col.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 1f;
-            vlg.childControlWidth = false;
-            vlg.childControlHeight = false;
-            vlg.childForceExpandWidth = false;
+            vlg.spacing = 2f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
             vlg.childForceExpandHeight = false;
             var titleText = MakeText(col, dm, 14, Ink, title);
-            titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            titleText.horizontalOverflow = HorizontalWrapMode.Wrap;
             var tle = titleText.gameObject.AddComponent<LayoutElement>();
+            tle.preferredHeight = 19f;
+            tle.minHeight = 19f;
             tle.flexibleWidth = 1f;
-            tle.minWidth = 0f;
             var sub = MakeText(col, dm, 11, new Color(0.78f, 0.74f, 0.66f), "");
-            sub.horizontalOverflow = HorizontalWrapMode.Overflow;
+            sub.horizontalOverflow = HorizontalWrapMode.Wrap;
             var sle2 = sub.gameObject.AddComponent<LayoutElement>();
+            sle2.preferredHeight = 16f;
+            sle2.minHeight = 16f;
             sle2.flexibleWidth = 1f;
-            sle2.minWidth = 0f;
 
             var spacer = MakeRect(row, "Spacer");
             var sle = spacer.gameObject.AddComponent<LayoutElement>();
@@ -1921,11 +1951,14 @@ namespace OrchardShift
 
             var price = MakeText(row, dm, 13, Gold, "");
             price.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var ple = price.gameObject.AddComponent<LayoutElement>();
+            ple.preferredWidth = 52f;
+            ple.minWidth = 52f;
 
             var btn = MakeGlassButton(row, 8, 92f, 32f);
             var btnText = MakeText(btn.Root.transform, dm, 12, Ink, "BUY", TextAnchor.MiddleCenter);
             Stretch(btnText.rectTransform, 0f);
-            btnText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            btnText.horizontalOverflow = HorizontalWrapMode.Wrap;
             string capturedId = id;
             btn.Button.onClick.AddListener(() => OnShopItem?.Invoke(capturedId));
 
@@ -1955,6 +1988,9 @@ namespace OrchardShift
             MakeIcon(row, icon, 18f, Gold);
             var lt = MakeText(row, dm, 12, Ink, label);
             lt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var lle = lt.gameObject.AddComponent<LayoutElement>();
+            lle.flexibleWidth = 1f;
+            lle.minWidth = 0f;
             var spacer = MakeRect(row, "Spacer");
             var sle = spacer.gameObject.AddComponent<LayoutElement>();
             sle.flexibleWidth = 1f;
@@ -2202,7 +2238,7 @@ namespace OrchardShift
             if (objectiveCopy != null)
                 objectiveCopy.text = progressComplete
                     ? "Every sheaf is safely stored in the silo."
-                    : "Walk the rows and gather ripe ears one by one.";
+                    : "Aim at golden heads, hold E, and pull them out one by one.";
             if (objectiveIconTarget != null) objectiveIconTarget.gameObject.SetActive(!progressComplete);
             if (objectiveIconCheck != null) objectiveIconCheck.gameObject.SetActive(progressComplete);
             if (reseedButton != null) reseedButton.SetActive(progressComplete);
