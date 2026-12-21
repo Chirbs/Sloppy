@@ -37,7 +37,8 @@ namespace OrchardShift
         Trough,
         Shed,
         Balloon,
-        Wheat
+        Wheat,
+        Combine
     }
 
     public sealed class GaLandmarkInfo
@@ -53,6 +54,7 @@ namespace OrchardShift
     }
 
     /// <summary>World layout ported one-to-one from farm_html/src/farm/data.ts.</summary>
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class GaData
     {
         // The 512 m × 512 m wheat field: 256×256 tiles of 2×2 m, 64 ears each —
@@ -154,6 +156,7 @@ namespace OrchardShift
             new GaLandmarkInfo { Id = GaLandmark.Shed, Name = "Tool Shed", Kind = "WORKSHOP", X = 23.1f, Z = -9.95f, Description = "A quiet little workshop at the edge of the farmyard, filled with hand tools and spare parts. The workbench here can improve your gear.", Action = "Light the lantern", Alternate = "Dim the lantern" },
             new GaLandmarkInfo { Id = GaLandmark.Balloon, Name = "Valley Balloon", Kind = "VALLEY LANDMARK", X = 27.6f, Z = -48.1f, Description = "The evening balloon drifts above the valley on the same breeze that turns the windmill.", Action = "Wave to the balloon", Alternate = "" },
             new GaLandmarkInfo { Id = GaLandmark.Wheat, Name = "Wheat Field", Kind = "HARVEST", X = 4.5f, Z = 9.3f, Description = "The wheat is golden and ready to pick. Walk up and gather ears one by one with your sickle.", Action = "Gather an ear", Alternate = "" },
+            new GaLandmarkInfo { Id = GaLandmark.Combine, Name = "Combine Harvester", Kind = "FARM EQUIPMENT", X = 28.5f, Z = -13f, Description = "A big red combine that swallows whole rows of wheat. Buy it at the workbench and drive it through the field — the header does the rest.", Action = "Drive the combine", Alternate = "" },
         };
 
         public static readonly GaLandmark[] Markers = { GaLandmark.House, GaLandmark.Windmill, GaLandmark.Barn, GaLandmark.Wheat };
