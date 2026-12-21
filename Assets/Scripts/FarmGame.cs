@@ -81,6 +81,10 @@ namespace OrchardShift
         private FirstPersonController player;
         private AudioBank audio;
         private FarmUi ui;
+        private AtmosphereSystem atmosphere;
+        private Volume gradeVolume;
+        private bool arEnabled;
+        private int filterBeforeAr = -1;
 
         private bool started;
         private bool titleOpen = true;
@@ -121,6 +125,7 @@ namespace OrchardShift
             CreatePlayer();
             audio = new AudioBank(gameObject, volume);
             ui = new FarmUi(transform, this);
+            CreateAtmosphereSystem();
             ApplyCursor();
             ui.ShowTitle(save.harvestedHeads > 0 || save.coins > 0 || save.contractIndex > 0);
             RefreshHud();
@@ -167,6 +172,9 @@ namespace OrchardShift
             }
 
             if (Input.GetKeyDown(KeyCode.F5) && !titleOpen) SaveGame();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.T)) CycleAtmospherePreset();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.V)) CycleCameraFilter();
+            if (!InputLocked && Input.GetKeyDown(KeyCode.H)) ToggleAgrotech();
             if (Input.GetKeyDown(KeyCode.U) && !titleOpen && !pauseOpen && !victoryOpen) ToggleWorkshop();
             if (Input.GetKeyDown(KeyCode.Escape) && !titleOpen && !victoryOpen)
             {
@@ -677,6 +685,76 @@ namespace OrchardShift
             Cursor.visible = !locked;
         }
 
+        // ---------------- Photo-reference atmosphere / filters ----------------
+
+        public void CycleAtmospherePreset()
+        {
+            if (atmosphere == null || InputLocked) return;
+            atmosphere.CyclePreset();
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
+        public void CycleCameraFilter()
+        {
+            if (atmosphere == null || InputLocked) return;
+            atmosphere.CycleFilter();
+            if (arEnabled && atmosphere.FilterIndex != (int)AtmosphereSystem.Filter.ArTint)
+            {
+                arEnabled = false;
+                filterBeforeAr = -1;
+                ui?.SetArVisible(false);
+            }
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
+        public void ToggleAgrotech()
+        {
+            if (atmosphere == null || InputLocked) return;
+            arEnabled = !arEnabled;
+            if (arEnabled)
+            {
+                if (atmosphere.FilterIndex != (int)AtmosphereSystem.Filter.ArTint)
+                    filterBeforeAr = atmosphere.FilterIndex;
+                atmosphere.SetFilter((int)AtmosphereSystem.Filter.ArTint);
+            }
+            else
+            {
+                int restore = filterBeforeAr >= 0 ? filterBeforeAr : (int)AtmosphereSystem.Filter.Normal;
+                filterBeforeAr = -1;
+                atmosphere.SetFilter(restore);
+            }
+            ui?.SetArVisible(arEnabled);
+            audio?.Play("click");
+            RefreshAtmosphereUi();
+        }
+
+        private void CreateAtmosphereSystem()
+        {
+            if (world == null || player == null || player.ViewCamera == null) return;
+            atmosphere = gameObject.AddComponent<AtmosphereSystem>();
+            atmosphere.Initialize(world.SunLight, world.SkyMaterial, gradeVolume, player.ViewCamera,
+                world.Headlights, world.GroundMaterials, world.SkyFillLight);
+            RefreshAtmosphereUi();
+        }
+
+        private void RefreshAtmosphereUi()
+        {
+            if (atmosphere == null || ui == null) return;
+            ui.SetAtmosphereLabel($"СВЕТ: {atmosphere.PresetName}  [T]   ·   КАМЕРА: {atmosphere.FilterName}  [V]   ·   АГРОТЕХ: {(arEnabled ? "ВКЛ" : "ВЫКЛ")} [H]");
+            ui.SetArVisible(arEnabled);
+            ui.SetArStatus(ArStatusText());
+        }
+
+        private string ArStatusText()
+        {
+            long total = GameBalance.StarterUnits * (1L + save.fieldLevel);
+            long harvested = Math.Max(0L, total - save.wheatRemaining);
+            float percent = total > 0 ? harvested * 100f / total : 0f;
+            return $"TARGET LOCK: {percent:0.0}% · {save.wheatRemaining:N0} LEFT · CARRY {save.headsInSack:N0}";
+        }
+
         // ---------------- Settings ----------------
 
         public float Volume => volume;
@@ -727,7 +805,11 @@ namespace OrchardShift
 
         private void SetPrompt(string text) => ui?.SetPrompt(text);
 
-        private void RefreshHud() => ui?.Refresh();
+        private void RefreshHud()
+        {
+            ui?.Refresh();
+            RefreshAtmosphereUi();
+        }
 
         public void SaveGame()
         {
@@ -776,6 +858,7 @@ namespace OrchardShift
             volume.isGlobal = true;
             volume.priority = 1f;
             volume.profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            gradeVolume = volume;
             var tone = volume.profile.Add<Tonemapping>();
             tone.mode.Override(TonemappingMode.ACES);
             var color = volume.profile.Add<ColorAdjustments>();
@@ -789,6 +872,17 @@ namespace OrchardShift
             var vignette = volume.profile.Add<Vignette>();
             vignette.intensity.Override(.08f);
             vignette.smoothness.Override(.5f);
+            var grain = volume.profile.Add<FilmGrain>();
+            grain.intensity.Override(.06f);
+            grain.thickness.Override(.8f);
+            var chromatic = volume.profile.Add<ChromaticAberration>();
+            chromatic.intensity.Override(0f);
+            var panini = volume.profile.Add<PaniniProjection>();
+            panini.distance.Override(.12f);
+            panini.cropToFit.Override(true);
+            var whiteBalance = volume.profile.Add<WhiteBalance>();
+            whiteBalance.temperature.Override(0f);
+            whiteBalance.tint.Override(0f);
             QualitySettings.antiAliasing = 4;
             var motesObject = new GameObject("Golden dust motes");
             motesObject.AddComponent<AmbientMotes>().Initialize(55);
